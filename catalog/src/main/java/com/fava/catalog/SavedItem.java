@@ -60,7 +60,7 @@ public record SavedItem(
 		title = title == null ? Optional.empty() : title;
 		recommendedBy = recommendedBy == null ? Optional.empty() : recommendedBy;
 		searchText = searchText == null ? Optional.empty() : searchText;
-		thumbnailLink = thumbnailLink == null ? Optional.empty() : thumbnailLink;
+		thumbnailLink = HttpUrls.normalizeOptional(thumbnailLink);
 		tags = tags == null ? List.of() : List.copyOf(tags);
 		if (bodyText == null || bodyText.isBlank()) {
 			throw new IllegalArgumentException("bodyText must not be blank");

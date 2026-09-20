@@ -30,7 +30,7 @@ public record CreateSavedItemRequest(
 		title = title == null ? Optional.empty() : title;
 		recommendedBy = recommendedBy == null ? Optional.empty() : recommendedBy;
 		searchText = searchText == null ? Optional.empty() : searchText;
-		thumbnailLink = thumbnailLink == null ? Optional.empty() : thumbnailLink;
+		thumbnailLink = HttpUrls.normalizeOptional(thumbnailLink);
 		tags = tags == null ? List.of() : List.copyOf(tags);
 	}
 

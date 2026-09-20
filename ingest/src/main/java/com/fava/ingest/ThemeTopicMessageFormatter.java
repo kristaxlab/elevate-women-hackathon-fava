@@ -1,6 +1,6 @@
 package com.fava.ingest;
 
-import java.util.Locale;
+import com.fava.catalog.HttpUrls;
 import java.util.Optional;
 
 /**
@@ -21,21 +21,11 @@ public final class ThemeTopicMessageFormatter {
 			throw new IllegalArgumentException("bodyText must not be blank");
 		}
 		String escapedBody = escapeHtml(bodyText);
-		Optional<String> thumb = thumbnailLink == null
-				? Optional.empty()
-				: thumbnailLink.filter(ThemeTopicMessageFormatter::isHttpOrHttps);
+		Optional<String> thumb = HttpUrls.normalizeOptional(thumbnailLink);
 		String text = thumb
 				.map(url -> "<a href=\"" + escapeHref(url) + "\">&#8203;</a>" + escapedBody)
 				.orElse(escapedBody);
 		return new FormattedThemeTopicMessage(text, FormattedThemeTopicMessage.PARSE_MODE_HTML);
-	}
-
-	static boolean isHttpOrHttps(String url) {
-		if (url == null || url.isBlank()) {
-			return false;
-		}
-		String lower = url.trim().toLowerCase(Locale.ROOT);
-		return lower.startsWith("https://") || lower.startsWith("http://");
 	}
 
 	static String escapeHtml(String raw) {

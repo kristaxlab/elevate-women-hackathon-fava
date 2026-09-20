@@ -131,6 +131,29 @@ class JdbcSavedItemStoreTest {
 		assertThat(saved.recommendedBy()).isEmpty();
 		assertThat(saved.tags()).isEmpty();
 		assertThat(saved.searchText()).isEmpty();
+		assertThat(saved.thumbnailLink()).isEmpty();
+		assertThat(savedItemStore.findById(saved.id())).contains(saved);
+	}
+
+	@Test
+	void save_dropsNonHttpThumbnailLink() {
+		SavedItem saved = savedItemStore.save(new SavedItem(
+				null,
+				-100123L,
+				Optional.of("https://example.com/bare2"),
+				"body",
+				"AI",
+				4L,
+				Optional.empty(),
+				Optional.empty(),
+				Optional.empty(),
+				Optional.empty(),
+				Optional.empty(),
+				List.of(),
+				Optional.empty(),
+				Optional.of("ftp://cdn.example/x.jpg")));
+
+		assertThat(saved.thumbnailLink()).isEmpty();
 		assertThat(savedItemStore.findById(saved.id())).contains(saved);
 	}
 
