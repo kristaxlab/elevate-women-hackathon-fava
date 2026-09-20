@@ -38,6 +38,8 @@ class ChatSavedItemEnricherTest {
 		assertThat(chat.lastSystem.get()).contains("recipe");
 		assertThat(chat.lastSystem.get()).contains("body_text");
 		assertThat(chat.lastSystem.get()).contains("thumbnail_link");
+		assertThat(chat.lastSystem.get()).contains("Always try hard");
+		assertThat(chat.lastSystem.get()).contains("Never invent");
 	}
 
 	@Test

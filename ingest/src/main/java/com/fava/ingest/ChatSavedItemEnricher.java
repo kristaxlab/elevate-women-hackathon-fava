@@ -45,9 +45,11 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 			  (omit person or why fragments that are missing). Also set recommended_by when a person is identifiable.
 			search_text must be English even if the intake is another language. Omit unknowns as null or [].
 			thumbnail_link rules:
-			- Optional. Prefer a direct image URL clearly associated with the intake \
-			  (e.g. Open Graph / hero image of the page URL). Do not invent images.
-			- Omit when there is no page URL or no clearly associated image.
+			- Always try hard to return a real https direct image URL (jpg/png/webp/gif) for the saved referent.
+			- Use web search: prefer the page's Open Graph / hero / cover image when a URL is present; \
+			  otherwise find an official or widely used cover/poster/product image that depicts that specific item.
+			- Never invent or fabricate a URL. Never use a decorative stock photo unrelated to the referent.
+			- Omit thumbnail_link only when you truly cannot find any suitable real image URL after searching.
 			""".trim();
 
 	private final ChatModelPort chat;
