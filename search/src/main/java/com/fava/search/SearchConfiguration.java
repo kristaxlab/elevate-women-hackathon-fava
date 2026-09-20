@@ -55,34 +55,49 @@ public class SearchConfiguration {
 	}
 
 	@Bean
+	ChatModelPort chatModelPort(OpenRouterProperties properties, ObjectMapper objectMapper) {
+		if (!properties.hasApiKey()) {
+			return (systemPrompt, userMessage) -> {
+				throw new IllegalStateException("OpenRouter API key not configured");
+			};
+		}
+		return new OpenAiCompatibleChatModel(
+				properties.apiKey(),
+				properties.baseUrl(),
+				properties.chatModel(),
+				objectMapper);
+	}
+
+	@Bean
 	CatalogSearchPort catalogSearchPort(
 			OpenRouterProperties properties,
 			SearchProperties searchProperties,
 			SavedItemStore savedItemStore,
 			StructuredItemsSearcher structuredItemsSearcher,
+			StructuredQueryParser structuredQueryParser,
+			ChatModelPort chatModelPort,
 			ObjectMapper objectMapper) {
 		if (!properties.hasApiKey()) {
 			return new UnavailableCatalogSearchService();
 		}
-		ChatModelPort chatModel = new OpenAiCompatibleChatModel(
-				properties.apiKey(),
-				properties.baseUrl(),
-				properties.chatModel(),
-				objectMapper);
 		if (searchProperties.useLlmSelect()) {
-			return new LlmSelectCatalogSearchService(savedItemStore, chatModel, objectMapper);
+			return new LlmSelectCatalogSearchService(savedItemStore, chatModelPort, objectMapper);
 		}
 		if (!searchProperties.useRag()) {
 			throw new IllegalStateException(
 					"Unknown fava.search.strategy '" + searchProperties.strategy()
 							+ "' (expected llm-select or rag)");
 		}
-		StructuredQueryParser queryParser = new StructuredQueryParser(chatModel, objectMapper);
 		return new CatalogSearchService(
-				queryParser,
+				structuredQueryParser,
 				structuredItemsSearcher,
-				chatModel,
+				chatModelPort,
 				CatalogSearchService.DEFAULT_MAX_DISTANCE);
+	}
+
+	@Bean
+	StructuredQueryParser structuredQueryParser(ChatModelPort chatModelPort, ObjectMapper objectMapper) {
+		return new StructuredQueryParser(chatModelPort, objectMapper);
 	}
 
 	@Bean
