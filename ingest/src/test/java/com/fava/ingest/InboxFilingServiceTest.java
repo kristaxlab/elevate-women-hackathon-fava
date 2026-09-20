@@ -39,8 +39,7 @@ class InboxFilingServiceTest {
 			.withPassword("fava");
 
 	private static final long CHAT_ID = -100555L;
-	private static final long INBOX_THREAD = 11L;
-	private static final long SMART_SEARCH_THREAD = 22L;
+	private static final long GENERAL_THREAD = 1L;
 
 	private Catalog catalog;
 	private SavedItemStore savedItemStore;
@@ -55,10 +54,7 @@ class InboxFilingServiceTest {
 		new JdbcTemplate(dataSource).execute("TRUNCATE saved_items, theme_topics, catalogs CASCADE");
 		CatalogStore catalogStore = new JdbcCatalogStore(dataSource);
 		savedItemStore = new JdbcSavedItemStore(dataSource);
-		catalog = new Catalog(
-				CHAT_ID,
-				INBOX_THREAD,
-				SMART_SEARCH_THREAD,
+		catalog = new Catalog(CHAT_ID,
 				List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L)));
 		catalogStore.create(catalog);
 		telegram = new RecordingFilingPort();
@@ -83,7 +79,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				7L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://www.instagram.com/p/NEW/"),
 				"Check this https://www.instagram.com/p/NEW/");
 
@@ -106,7 +102,7 @@ class InboxFilingServiceTest {
 						"Instagram find\n\nCheck this post.",
 						FormattedThemeTopicMessage.PARSE_MODE_HTML));
 		assertThat(telegram.replies).containsExactly(
-				new RecordingFilingPort.Reply(CHAT_ID, 7L, "Filed → Fitness"));
+				new RecordingFilingPort.Reply(CHAT_ID, 7L, "Saved to Fitness."));
 		assertThat(telegram.buttonReplies).isEmpty();
 	}
 
@@ -117,7 +113,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				11L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/no-copy-id"),
 				"https://example.com/no-copy-id");
 
@@ -130,7 +126,7 @@ class InboxFilingServiceTest {
 		assertThat(stored.userLibType()).isEmpty();
 		assertThat(stored.userLibItemId()).isEmpty();
 		assertThat(telegram.replies).containsExactly(
-				new RecordingFilingPort.Reply(CHAT_ID, 11L, "Filed → AI"));
+				new RecordingFilingPort.Reply(CHAT_ID, 11L, "Saved to AI."));
 	}
 
 	@Test
@@ -148,7 +144,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				21L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/soup"),
 				"try this soup");
 
@@ -179,7 +175,7 @@ class InboxFilingServiceTest {
 				Optional.empty()));
 		filing = new InboxFilingService(savedItemStore, telegram, classifier, item -> {}, enricher);
 		AcceptedDraft draft = new AcceptedDraft(
-				CHAT_ID, 22L, INBOX_THREAD, Optional.of("https://example.com/amp"), "amp");
+				CHAT_ID, 22L, GENERAL_THREAD, Optional.of("https://example.com/amp"), "amp");
 
 		filing.file(draft, catalog);
 
@@ -204,7 +200,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				23L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/covered"),
 				"save https://example.com/covered");
 
@@ -229,7 +225,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				23L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.empty(),
 				"save a good pasta recipe");
 
@@ -252,7 +248,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				22L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/still"),
 				"still save me");
 
@@ -274,7 +270,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				24L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/noop"),
 				"https://example.com/noop");
 
@@ -297,7 +293,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				99L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://dup.example/x"),
 				"again https://dup.example/x");
 
@@ -308,7 +304,7 @@ class InboxFilingServiceTest {
 		assertThat(classifier.calls.get()).isZero();
 		assertThat(telegram.themePosts).isEmpty();
 		assertThat(telegram.replies).containsExactly(
-				new RecordingFilingPort.Reply(CHAT_ID, 99L, "Already saved → Fitness"));
+				new RecordingFilingPort.Reply(CHAT_ID, 99L, "Already saved to Fitness."));
 	}
 
 	@Test
@@ -317,7 +313,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				8L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/ambig"),
 				"https://example.com/ambig");
 
@@ -343,7 +339,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				8L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/pick"),
 				"https://example.com/pick");
 		filing.file(draft, catalog);
@@ -362,7 +358,7 @@ class InboxFilingServiceTest {
 				new RecordingFilingPort.ThemePost(
 						CHAT_ID, 32L, "https://example.com/pick", FormattedThemeTopicMessage.PARSE_MODE_HTML));
 		assertThat(telegram.replies).containsExactly(
-				new RecordingFilingPort.Reply(CHAT_ID, 8L, "Filed → Fitness"));
+				new RecordingFilingPort.Reply(CHAT_ID, 8L, "Saved to Fitness."));
 		assertThat(telegram.answeredCallbacks).containsExactly("cb-1");
 	}
 
@@ -372,7 +368,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				8L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.empty(),
 				"save Atomic Habits by James Clear");
 
@@ -387,7 +383,7 @@ class InboxFilingServiceTest {
 						"save Atomic Habits by James Clear",
 						FormattedThemeTopicMessage.PARSE_MODE_HTML));
 		assertThat(telegram.replies).containsExactly(
-				new RecordingFilingPort.Reply(CHAT_ID, 8L, "Filed → AI"));
+				new RecordingFilingPort.Reply(CHAT_ID, 8L, "Saved to AI."));
 	}
 
 	@Test
@@ -402,7 +398,7 @@ class InboxFilingServiceTest {
 		AcceptedDraft draft = new AcceptedDraft(
 				CHAT_ID,
 				3L,
-				INBOX_THREAD,
+				GENERAL_THREAD,
 				Optional.of("https://example.com/y"),
 				"https://example.com/y");
 
@@ -457,6 +453,13 @@ class InboxFilingServiceTest {
 
 		@Override
 		public Optional<Long> sendTextToThread(long chatId, long messageThreadId, String text, String parseMode) {
+			themePosts.add(new ThemePost(chatId, messageThreadId, text, parseMode));
+			return nextThemeMessageId;
+		}
+
+		@Override
+		public Optional<Long> replyTextToThread(
+				long chatId, long messageThreadId, long replyToMessageId, String text, String parseMode) {
 			themePosts.add(new ThemePost(chatId, messageThreadId, text, parseMode));
 			return nextThemeMessageId;
 		}

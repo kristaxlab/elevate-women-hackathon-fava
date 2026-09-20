@@ -4,9 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Outbound seam for Filing: post enriched text into a Theme Topic thread, reply on Inbox,
- * ask for a Theme Topic pick via callback buttons, and answer callback queries.
- * Fake this in tests; no live Telegram HTTP.
+ * Outbound seam for Filing: post enriched text into a Theme Topic thread (standalone or as reply),
+ * reply on the Source Message, ask for a Theme Topic pick via callback buttons, and answer callbacks.
  */
 public interface FilingPort {
 
@@ -17,6 +16,14 @@ public interface FilingPort {
 	 * @return the Theme Topic message id when known; empty if send failed or id could not be read
 	 */
 	Optional<Long> sendTextToThread(long chatId, long messageThreadId, String text, String parseMode);
+
+	/**
+	 * Posts text into a Theme Topic thread as a reply to the Source Message.
+	 *
+	 * @return the Theme Topic message id when known
+	 */
+	Optional<Long> replyTextToThread(
+			long chatId, long messageThreadId, long replyToMessageId, String text, String parseMode);
 
 	void replyToMessage(long chatId, long replyToMessageId, String text);
 

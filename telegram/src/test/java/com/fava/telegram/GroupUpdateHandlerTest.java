@@ -22,6 +22,7 @@ import com.fava.ingest.SavedItemEnrichment;
 import com.fava.ingest.ThemePickCallback;
 import com.fava.intent.HeuristicActionIntentClassifier;
 import com.fava.intent.IntentRouter;
+import com.fava.intent.ParticipantNotifyPort;
 import com.fava.search.CatalogSearchPort;
 import com.fava.search.CatalogSearchResult;
 import com.fava.search.CatalogSearchService;
@@ -42,10 +43,10 @@ class GroupUpdateHandlerTest {
 	private static final long CHAT_ID = -100555L;
 	private static final long ADMIN_ID = 42L;
 	private static final long MEMBER_ID = 77L;
-	private static final long INBOX_THREAD = 11L;
-	private static final long SMART_SEARCH_THREAD = 22L;
+	private static final long GENERAL_THREAD = GroupUpdateHandler.GENERAL_THREAD_ID;
 	private static final long AI_THREAD = 31L;
 	private static final long FITNESS_THREAD = 32L;
+	private static final long UNKNOWN_THREAD = 99L;
 
 	private static final String NUDGE = "Nudge: enable Topics then /setup";
 	private static final String NEEDS_FORUM = "Checklist: turn on Topics";
@@ -90,12 +91,28 @@ class GroupUpdateHandlerTest {
 	}
 
 	private IntentRouter intentRouter(InboxFilingService filing) {
+		ParticipantNotifyPort notify = new ParticipantNotifyPort() {
+			@Override
+			public void replyToMessage(long chatId, long messageId, String text, String parseMode) {
+				outbound.replyText(chatId, messageId, text, parseMode);
+			}
+
+			@Override
+			public void sendToThread(long chatId, long messageThreadId, String text) {
+				outbound.sendTextToThread(chatId, messageThreadId, text);
+			}
+
+			@Override
+			public boolean forwardMessageToThread(long chatId, long fromMessageId, long toMessageThreadId) {
+				return outbound.forwardMessage(chatId, fromMessageId, toMessageThreadId);
+			}
+		};
 		return new IntentRouter(
 				new HeuristicActionIntentClassifier(),
 				new InboxMessageNormalizer(),
 				filing,
 				catalogSearch,
-				(chatId, messageId, text, parseMode) -> outbound.replyText(chatId, messageId, text, parseMode));
+				notify);
 	}
 
 	@Test
@@ -126,7 +143,7 @@ class GroupUpdateHandlerTest {
 		handler.handle(groupText(ADMIN_ID, "/setup AI, Fitness", List.of(botCommand(0, 6)), null));
 
 		assertThat(store.isConfigured(CHAT_ID)).isTrue();
-		assertThat(forum.createdNames).containsExactly("Inbox", "Smart Search", "AI", "Fitness");
+		assertThat(forum.createdNames).containsExactly("AI", "Fitness");
 		assertThat(outbound.plainSent).hasSize(1);
 		assertThat(outbound.plainSent.getFirst().text()).isEqualTo("Ready: AI, Fitness");
 	}
@@ -139,7 +156,7 @@ class GroupUpdateHandlerTest {
 		handler.handle(groupText(ADMIN_ID, "AI\nFitness", List.of(), null));
 
 		assertThat(store.isConfigured(CHAT_ID)).isTrue();
-		assertThat(forum.createdNames).containsExactly("Inbox", "Smart Search", "AI", "Fitness");
+		assertThat(forum.createdNames).containsExactly("AI", "Fitness");
 	}
 
 	@Test
@@ -173,10 +190,10 @@ class GroupUpdateHandlerTest {
 	}
 
 	@Test
-	void configuredGroupNonInboxMessage_isSilent() {
+	void unknownThread_isSilent() {
 		seedConfiguredCatalog();
 
-		handler.handle(groupText(MEMBER_ID, "hello", List.of(), FITNESS_THREAD));
+		handler.handle(groupText(MEMBER_ID, "hello", List.of(), UNKNOWN_THREAD));
 
 		assertThat(outbound.plainSent).isEmpty();
 		assertThat(outbound.replies).isEmpty();
@@ -184,48 +201,66 @@ class GroupUpdateHandlerTest {
 	}
 
 	@Test
-	void inboxUrl_isFiledIntoFirstThemeWithConfirmation() {
+	void themeTopicMessage_isRouted() {
+		seedConfiguredCatalog();
+
+		handler.handle(groupText(MEMBER_ID, "hello", List.of(), FITNESS_THREAD));
+
+		assertThat(outbound.replies.getFirst().text()).isEqualTo("I received your message. Saving…");
+		assertThat(outbound.themePosts).containsExactly(
+				new RecordingOutbound.ThemePost(CHAT_ID, FITNESS_THREAD, "hello"));
+		assertThat(outbound.forwards).containsExactly(
+				new RecordingOutbound.Forward(CHAT_ID, 777L, GENERAL_THREAD));
+		assertThat(outbound.threadTexts).containsExactly(
+				new RecordingOutbound.ThreadText(CHAT_ID, GENERAL_THREAD, "Saved to Fitness."));
+	}
+
+	@Test
+	void generalUrl_isFiledIntoFirstThemeWithConfirmation() {
 		seedConfiguredCatalog();
 
 		handler.handle(groupText(
 				MEMBER_ID,
 				"https://www.instagram.com/p/XYZ/",
 				List.of(),
-				INBOX_THREAD));
+				GENERAL_THREAD));
 
 		assertThat(savedItems.findByCatalogAndUrl(CHAT_ID, "https://www.instagram.com/p/XYZ/")).isPresent();
 		assertThat(outbound.themePosts).containsExactly(
 				new RecordingOutbound.ThemePost(CHAT_ID, AI_THREAD, "https://www.instagram.com/p/XYZ/"));
 		assertThat(outbound.replies).containsExactly(
-				new RecordingOutbound.Reply(CHAT_ID, 5L, "Filed → AI", null));
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "I received your message. Saving…", null),
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "Saved to AI.", null));
 	}
 
 	@Test
-	void inboxUnsupported_getsClarifyWhenIntentUnclear() {
+	void generalBlank_getsClarifyWhenIntentUnclear() {
 		seedConfiguredCatalog();
 
-		handler.handle(groupText(MEMBER_ID, "just a note", List.of(), INBOX_THREAD));
+		handler.handle(groupText(MEMBER_ID, "   ", List.of(), GENERAL_THREAD));
 
 		assertThat(outbound.themePosts).isEmpty();
 		assertThat(outbound.replies).hasSize(1);
 		assertThat(outbound.replies.getFirst().text().toLowerCase(Locale.ROOT)).contains("save");
+		assertThat(outbound.replies.getFirst().text().toLowerCase(Locale.ROOT)).contains("search");
 		assertThat(savedItems.byId).isEmpty();
 	}
 
 	@Test
-	void inboxForwardWithoutUrl_isAcceptedAndFiled() {
+	void generalForwardWithoutUrl_isAcceptedAndFiled() {
 		seedConfiguredCatalog();
 
-		handler.handle(groupForward(MEMBER_ID, "Channel tip about form", INBOX_THREAD));
+		handler.handle(groupForward(MEMBER_ID, "Channel tip about form", GENERAL_THREAD));
 
 		assertThat(outbound.themePosts).containsExactly(
 				new RecordingOutbound.ThemePost(CHAT_ID, AI_THREAD, "Channel tip about form"));
 		assertThat(outbound.replies).containsExactly(
-				new RecordingOutbound.Reply(CHAT_ID, 5L, "Filed → AI", null));
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "I received your message. Saving…", null),
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "Saved to AI.", null));
 	}
 
 	@Test
-	void inboxDuplicateUrl_reportsExistingThemeWithoutCopy() {
+	void generalDuplicateUrl_reportsExistingThemeWithoutCopy() {
 		seedConfiguredCatalog();
 		savedItems.save(SavedItem.of(
 				null,
@@ -235,15 +270,16 @@ class GroupUpdateHandlerTest {
 				"Fitness",
 				1L));
 
-		handler.handle(groupText(MEMBER_ID, "https://dup.example/a", List.of(), INBOX_THREAD));
+		handler.handle(groupText(MEMBER_ID, "https://dup.example/a", List.of(), GENERAL_THREAD));
 
 		assertThat(outbound.themePosts).isEmpty();
 		assertThat(outbound.replies).containsExactly(
-				new RecordingOutbound.Reply(CHAT_ID, 5L, "Already saved → Fitness", null));
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "I received your message. Saving…", null),
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "Already saved to Fitness.", null));
 	}
 
 	@Test
-	void smartSearchQuestion_repliesWithCatalogAnswerAndDoesNotFile() {
+	void generalQuestion_repliesWithCatalogAnswerAndDoesNotFile() {
 		seedConfiguredCatalog();
 		catalogSearch.next = new CatalogSearchResult.Answer(
 				"You saved a pilates tip.",
@@ -253,27 +289,30 @@ class GroupUpdateHandlerTest {
 						Optional.of("https://example.com/pilates"),
 						Optional.of("https://t.me/c/123/9001"))));
 
-		handler.handle(groupText(MEMBER_ID, "any pilates tips?", List.of(), SMART_SEARCH_THREAD));
+		handler.handle(groupText(MEMBER_ID, "any pilates tips?", List.of(), GENERAL_THREAD));
 
-		assertThat(outbound.replies).hasSize(1);
-		assertThat(outbound.replies.getFirst().text()).contains("You saved a pilates tip.");
-		assertThat(outbound.replies.getFirst().text())
+		assertThat(outbound.replies).hasSize(2);
+		assertThat(outbound.replies.get(0).text()).isEqualTo("Looking for the best matches…");
+		assertThat(outbound.replies.get(1).text()).contains("You saved a pilates tip.");
+		assertThat(outbound.replies.get(1).text())
 				.contains("<a href=\"https://t.me/c/123/9001\">Pilates reformer tip</a>");
-		assertThat(outbound.replies.getFirst().parseMode()).isEqualTo("HTML");
+		assertThat(outbound.replies.get(1).parseMode()).isEqualTo("HTML");
 		assertThat(outbound.themePosts).isEmpty();
 		assertThat(savedItems.byId).isEmpty();
 		assertThat(catalogSearch.lastChatId).isEqualTo(CHAT_ID);
 		assertThat(catalogSearch.lastQuestion).isEqualTo("any pilates tips?");
+		assertThat(catalogSearch.lastForcedTheme).isEmpty();
 	}
 
 	@Test
-	void smartSearchEmptyCatalog_repliesHonestNothingFound_notInboxIngest() {
+	void generalEmptyCatalog_repliesHonestNothingFound_notIngest() {
 		seedConfiguredCatalog();
 		catalogSearch.next = new CatalogSearchResult.NothingFound(CatalogSearchService.NOTHING_FOUND_MESSAGE);
 
-		handler.handle(groupText(MEMBER_ID, "what about cooking?", List.of(), SMART_SEARCH_THREAD));
+		handler.handle(groupText(MEMBER_ID, "what about cooking?", List.of(), GENERAL_THREAD));
 
 		assertThat(outbound.replies).containsExactly(
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "Looking for the best matches…", null),
 				new RecordingOutbound.Reply(CHAT_ID, 5L, CatalogSearchService.NOTHING_FOUND_MESSAGE, "HTML"));
 		assertThat(outbound.themePosts).isEmpty();
 	}
@@ -297,7 +336,7 @@ class GroupUpdateHandlerTest {
 				filing,
 				intentRouter(filing));
 
-		handler.handle(groupText(MEMBER_ID, "https://example.com/pick-me", List.of(), INBOX_THREAD));
+		handler.handle(groupText(MEMBER_ID, "https://example.com/pick-me", List.of(), GENERAL_THREAD));
 		assertThat(outbound.callbackReplies).hasSize(1);
 		assertThat(savedItems.byId).isEmpty();
 
@@ -312,7 +351,8 @@ class GroupUpdateHandlerTest {
 		assertThat(outbound.themePosts).containsExactly(
 				new RecordingOutbound.ThemePost(CHAT_ID, FITNESS_THREAD, "https://example.com/pick-me"));
 		assertThat(outbound.replies).containsExactly(
-				new RecordingOutbound.Reply(CHAT_ID, 5L, "Filed → Fitness", null));
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "I received your message. Saving…", null),
+				new RecordingOutbound.Reply(CHAT_ID, 5L, "Saved to Fitness.", null));
 		assertThat(outbound.answeredCallbacks).containsExactly("cq-9");
 	}
 
@@ -338,10 +378,7 @@ class GroupUpdateHandlerTest {
 	}
 
 	private void seedConfiguredCatalog() {
-		store.create(new Catalog(
-				CHAT_ID,
-				INBOX_THREAD,
-				SMART_SEARCH_THREAD,
+		store.create(new Catalog(CHAT_ID,
 				List.of(new ThemeTopic("AI", AI_THREAD), new ThemeTopic("Fitness", FITNESS_THREAD))));
 	}
 
@@ -407,7 +444,7 @@ class GroupUpdateHandlerTest {
 				new TelegramUser(MEMBER_ID, false, "u"),
 				"Which Theme Topic?",
 				List.of(),
-				INBOX_THREAD);
+				GENERAL_THREAD);
 		return new TelegramUpdate(
 				2L,
 				null,
@@ -430,6 +467,8 @@ class GroupUpdateHandlerTest {
 		final List<ThemePost> themePosts = new ArrayList<>();
 		final List<CallbackReply> callbackReplies = new ArrayList<>();
 		final List<String> answeredCallbacks = new ArrayList<>();
+		final List<Forward> forwards = new ArrayList<>();
+		final List<ThreadText> threadTexts = new ArrayList<>();
 
 		@Override
 		public void sendText(long chatId, String text) {
@@ -474,7 +513,25 @@ class GroupUpdateHandlerTest {
 		}
 
 		@Override
+		public boolean forwardMessage(long chatId, long fromMessageId, long toMessageThreadId) {
+			forwards.add(new Forward(chatId, fromMessageId, toMessageThreadId));
+			return true;
+		}
+
+		@Override
+		public void sendTextToThread(long chatId, long messageThreadId, String text) {
+			threadTexts.add(new ThreadText(chatId, messageThreadId, text));
+		}
+
+		@Override
 		public Optional<Long> sendTextToThread(long chatId, long messageThreadId, String text, String parseMode) {
+			themePosts.add(new ThemePost(chatId, messageThreadId, text));
+			return Optional.of(777L);
+		}
+
+		@Override
+		public Optional<Long> replyTextToThread(
+				long chatId, long messageThreadId, long replyToMessageId, String text, String parseMode) {
 			themePosts.add(new ThemePost(chatId, messageThreadId, text));
 			return Optional.of(777L);
 		}
@@ -494,6 +551,12 @@ class GroupUpdateHandlerTest {
 		}
 
 		record CallbackReply(long chatId, long replyToMessageId, String text, List<InlineCallbackButton> buttons) {
+		}
+
+		record Forward(long chatId, long fromMessageId, long toMessageThreadId) {
+		}
+
+		record ThreadText(long chatId, long messageThreadId, String text) {
 		}
 	}
 
@@ -632,11 +695,18 @@ class GroupUpdateHandlerTest {
 		CatalogSearchResult next = new CatalogSearchResult.NothingFound(CatalogSearchService.NOTHING_FOUND_MESSAGE);
 		Long lastChatId;
 		String lastQuestion;
+		Optional<String> lastForcedTheme = Optional.empty();
 
 		@Override
 		public CatalogSearchResult answer(long chatId, String question) {
+			return answer(chatId, question, Optional.empty());
+		}
+
+		@Override
+		public CatalogSearchResult answer(long chatId, String question, Optional<String> forcedThemeName) {
 			lastChatId = chatId;
 			lastQuestion = question;
+			lastForcedTheme = forcedThemeName;
 			return next;
 		}
 	}

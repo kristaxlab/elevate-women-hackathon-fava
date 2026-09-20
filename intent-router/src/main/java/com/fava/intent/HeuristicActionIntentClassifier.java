@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /**
  * Offline / no-API-key Action Intent.
  * Prefer search when the text looks like a question (including questions that include a URL);
- * otherwise URL/forward → save; Inbox noise without those → unclear; other non-blank → search.
+ * otherwise URL/forward/free-text note → save; blank → unclear.
  */
 public final class HeuristicActionIntentClassifier implements ActionIntentClassifier {
 
@@ -24,10 +24,7 @@ public final class HeuristicActionIntentClassifier implements ActionIntentClassi
 		if (text == null || text.isBlank()) {
 			return ActionIntent.UNCLEAR;
 		}
-		if (request.locus() == MessageLocus.INBOX) {
-			return ActionIntent.UNCLEAR;
-		}
-		return ActionIntent.SEARCH;
+		return ActionIntent.SAVE;
 	}
 
 	private static boolean looksLikeQuestion(String text) {
@@ -49,7 +46,8 @@ public final class HeuristicActionIntentClassifier implements ActionIntentClassi
 				|| lower.startsWith("do i ")
 				|| lower.startsWith("did i ")
 				|| lower.startsWith("any ")
-				|| lower.startsWith("is there ");
+				|| lower.startsWith("is there ")
+				|| lower.startsWith("найди");
 	}
 
 	private static boolean hasUrl(RoutedRequest request) {

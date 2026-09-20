@@ -27,7 +27,7 @@ class DefaultCatalogSetupServiceTest {
 	}
 
 	@Test
-	void setup_withCommaSeparatedThemes_createsInboxSmartSearchAndThemes_thenPersists() {
+	void setup_withCommaSeparatedThemes_createsThemeTopics_thenPersists() {
 		forum.forum = true;
 
 		CatalogSetupResult result = setup.setup(CHAT_ID, "AI, Fitness");
@@ -38,10 +38,8 @@ class DefaultCatalogSetupServiceTest {
 		assertThat(catalog.themes()).containsExactly(
 				new ThemeTopic("AI", catalog.themes().get(0).threadId()),
 				new ThemeTopic("Fitness", catalog.themes().get(1).threadId()));
-		assertThat(forum.createdNames).containsExactly("Inbox", "Smart Search", "AI", "Fitness");
+		assertThat(forum.createdNames).containsExactly("AI", "Fitness");
 		assertThat(store.findByChatId(CHAT_ID)).contains(catalog);
-		assertThat(catalog.inboxThreadId()).isEqualTo(forum.threadIds.get("Inbox"));
-		assertThat(catalog.smartSearchThreadId()).isEqualTo(forum.threadIds.get("Smart Search"));
 	}
 
 	@Test
@@ -70,7 +68,7 @@ class DefaultCatalogSetupServiceTest {
 	@Test
 	void setup_whenAlreadyConfigured_refusesWithoutCreatingTopics() {
 		forum.forum = true;
-		Catalog existing = new Catalog(CHAT_ID, 1L, 2L, List.of(new ThemeTopic("AI", 3L)));
+		Catalog existing = new Catalog(CHAT_ID, List.of(new ThemeTopic("AI", 3L)));
 		store.create(existing);
 
 		CatalogSetupResult result = setup.setup(CHAT_ID, "Other");

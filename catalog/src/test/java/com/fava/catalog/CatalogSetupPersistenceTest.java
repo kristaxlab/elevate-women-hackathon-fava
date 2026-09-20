@@ -44,13 +44,13 @@ class CatalogSetupPersistenceTest {
 	}
 
 	@Test
-	void setup_persistsSystemAndThemeThreadIds_andSecondSetupRefusesWithoutExtraTopics() {
+	void setup_persistsThemeThreadIds_andSecondSetupRefusesWithoutExtraTopics() {
 		CatalogSetupResult first = setup.setup(-100777L, "AI, Fitness");
 
 		assertThat(first).isInstanceOf(CatalogSetupResult.Success.class);
 		Catalog catalog = ((CatalogSetupResult.Success) first).catalog();
 		assertThat(store.findByChatId(-100777L)).contains(catalog);
-		assertThat(forum.createdNames).containsExactly("Inbox", "Smart Search", "AI", "Fitness");
+		assertThat(forum.createdNames).containsExactly("AI", "Fitness");
 
 		int createdAfterFirst = forum.createdNames.size();
 		CatalogSetupResult second = setup.setup(-100777L, "Other");

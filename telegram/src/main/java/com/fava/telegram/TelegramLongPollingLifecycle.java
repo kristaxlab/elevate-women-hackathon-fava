@@ -109,10 +109,26 @@ final class TelegramLongPollingLifecycle implements SmartLifecycle {
 			try {
 				List<TelegramUpdate> updates = client.getUpdates(offset, LONG_POLL_TIMEOUT_SECONDS);
 				for (TelegramUpdate update : updates) {
-					dmUpdateHandler.handle(update);
-					groupUpdateHandler.handle(update);
-					if (update.updateId() != null) {
-						offset = update.updateId() + 1;
+					// Always advance offset past this update_id, even if handlers throw —
+					// otherwise Telegram redelivers forever and pollLoop spins on one poison update.
+					try {
+						dmUpdateHandler.handle(update);
+						groupUpdateHandler.handle(update);
+					}
+					catch (RuntimeException e) {
+						log.warn(
+								"Failed handling Telegram update_id={}: {}",
+								update.updateId(),
+								e.toString());
+					}
+					finally {
+						Long updateId = update.updateId();
+						if (updateId != null) {
+							offset = Math.max(offset, updateId + 1L);
+						}
+						else {
+							log.warn("Telegram update missing update_id; cannot acknowledge: {}", update);
+						}
 					}
 				}
 			}

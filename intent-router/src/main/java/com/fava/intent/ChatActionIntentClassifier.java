@@ -19,7 +19,7 @@ public final class ChatActionIntentClassifier implements ActionIntentClassifier 
 	private static final String SYSTEM_PROMPT = """
 			You classify what a Telegram catalog participant wants to do with one message.
 			Choose exactly one Action Intent:
-			- save: they want to file a link, forward, or save candidate into the catalog
+			- save: they want to file a note, link, forward, or other save candidate into the catalog
 			- search: they want a natural-language answer from their saved catalog
 			- unclear: greeting, thanks, dual actions, or anything not clearly save or search
 			A question that includes a URL can still be search (the URL is question context, not a save).

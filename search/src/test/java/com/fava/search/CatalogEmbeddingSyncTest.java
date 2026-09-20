@@ -65,7 +65,7 @@ class CatalogEmbeddingSyncTest {
 		embeddings = new JdbcSavedItemEmbeddingStore(dataSource, SPACE_A);
 		embeddingPort = new FixedEmbeddingPort(ones(DIMS));
 		CatalogStore catalogs = new JdbcCatalogStore(dataSource);
-		catalogs.create(new Catalog(CHAT, 11L, 22L, List.of(new ThemeTopic("AI", 31L))));
+		catalogs.create(new Catalog(CHAT, List.of(new ThemeTopic("AI", 31L))));
 		sync = new CatalogEmbeddingSync(dataSource, registry, embeddings, embeddingPort, SPACE_A);
 	}
 

@@ -1,5 +1,7 @@
 # Topic-gated Action Intent routing
 
-Messages in Inbox, Smart Search, and Telegram General are classified for **Action Intent** (`save` | `search` | `unclear`) by the Intent Router. Forum topics still **gate execution**: save runs only in Inbox, search only in Smart Search; mismatches and unclear intents get plain-text notify only; General is nudge-only. Theme Topics stay silent.
+Status: superseded by [ADR-0011](0011-intent-dispatch-general-and-theme-topics.md)
 
-This keeps topic affordances while catching wrong-topic and ambiguous messages, without a multi-agent runtime or open-web Smart Search.
+Messages in Inbox, Smart Search, and Telegram General were classified for **Action Intent** (`save` | `search` | `unclear`) by the Intent Router. Forum topics gated execution: save only in Inbox, search only in Smart Search; mismatches and unclear intents got plain-text notify only; General was nudge-only. Theme Topics stayed silent.
+
+Superseded: System Topics (Inbox / Smart Search) were removed; General and Theme Topics are the intake surfaces (see ADR-0011).

@@ -37,15 +37,13 @@ class ChatSavedItemEnricherTest {
 		assertThat(chat.lastOptions.get()).isEqualTo(ChatCompletionOptions.withWebSearch());
 		assertThat(chat.lastSystem.get()).contains("recipe");
 		assertThat(chat.lastSystem.get()).contains("body_text");
-		assertThat(chat.lastSystem.get()).contains("thumbnail_link");
-		assertThat(chat.lastSystem.get()).contains("Always try hard");
-		assertThat(chat.lastSystem.get()).contains("Never invent");
+		assertThat(chat.lastSystem.get()).doesNotContain("thumbnail_link");
 		assertThat(chat.lastSystem.get()).contains("<b>");
 		assertThat(chat.lastSystem.get()).contains("<b>Note:</b>");
 	}
 
 	@Test
-	void llmOk_withThumbnailLink_keepsHttpImageUrl() {
+	void llmOk_withThumbnailLink_ignoresAndLeavesEmpty() {
 		FakeChat chat = new FakeChat("""
 				{"status":"ok","source_type":"article","title":"Post","recommended_by":null,"tags":[],\
 				"search_text":"An article","body_text":"Post\\n\\nAn article.",\
@@ -54,21 +52,6 @@ class ChatSavedItemEnricherTest {
 		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
 
 		EnrichmentResult result = enricher.enrich(Optional.of("https://example.com/a"), "save this");
-
-		assertThat(result).isInstanceOf(EnrichmentResult.Ok.class);
-		assertThat(((EnrichmentResult.Ok) result).enrichment().thumbnailLink())
-				.contains("https://cdn.example.com/og.jpg");
-	}
-
-	@Test
-	void llmOk_withInvalidThumbnailLink_treatsAsAbsent() {
-		FakeChat chat = new FakeChat("""
-				{"status":"ok","source_type":"note","title":"Post","recommended_by":null,"tags":[],\
-				"search_text":"A note","body_text":"Post\\n\\nA note.","thumbnail_link":"ftp://bad"}
-				""");
-		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
-
-		EnrichmentResult result = enricher.enrich(Optional.empty(), "hi");
 
 		assertThat(result).isInstanceOf(EnrichmentResult.Ok.class);
 		assertThat(((EnrichmentResult.Ok) result).enrichment().thumbnailLink()).isEmpty();

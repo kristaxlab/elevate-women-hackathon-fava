@@ -1,13 +1,17 @@
 package com.fava.ingest;
 
 import com.fava.catalog.SavedItem;
+import java.util.Optional;
 
 /**
  * Outcome of Filing an Accepted draft into a Catalog.
  */
 public sealed interface FilingResult {
 
-	record Filed(String themeName, SavedItem item) implements FilingResult {
+	record Filed(String themeName, SavedItem item, Optional<Long> themeMessageId) implements FilingResult {
+		public Filed(String themeName, SavedItem item) {
+			this(themeName, item, Optional.empty());
+		}
 	}
 
 	record AlreadyFiled(String themeName) implements FilingResult {

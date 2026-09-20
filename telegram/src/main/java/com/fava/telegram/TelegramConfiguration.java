@@ -49,7 +49,27 @@ public class TelegramConfiguration {
 
 	@Bean
 	ParticipantNotifyPort participantNotifyPort(TelegramBotClient telegramBotClient) {
-		return telegramBotClient::replyText;
+		return new ParticipantNotifyPort() {
+			@Override
+			public void replyToMessage(long chatId, long messageId, String text, String parseMode) {
+				if (parseMode == null) {
+					telegramBotClient.replyText(chatId, messageId, text);
+				}
+				else {
+					telegramBotClient.replyText(chatId, messageId, text, parseMode);
+				}
+			}
+
+			@Override
+			public void sendToThread(long chatId, long messageThreadId, String text) {
+				telegramBotClient.sendTextToThread(chatId, messageThreadId, text);
+			}
+
+			@Override
+			public boolean forwardMessageToThread(long chatId, long fromMessageId, long toMessageThreadId) {
+				return telegramBotClient.forwardMessage(chatId, fromMessageId, toMessageThreadId);
+			}
+		};
 	}
 
 	@Bean

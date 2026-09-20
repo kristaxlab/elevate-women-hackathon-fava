@@ -39,8 +39,6 @@ public final class CatalogSchema {
 		jdbc.execute("""
 				CREATE TABLE IF NOT EXISTS catalogs (
 					chat_id BIGINT PRIMARY KEY,
-					inbox_thread_id BIGINT NOT NULL,
-					smart_search_thread_id BIGINT NOT NULL,
 					created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 				)
 				""");

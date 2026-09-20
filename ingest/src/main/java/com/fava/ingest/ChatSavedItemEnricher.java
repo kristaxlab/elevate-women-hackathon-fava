@@ -30,8 +30,7 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 			{"status":"rejected","message":"short Participant-facing explanation of what is missing"}
 			{"status":"ok","source_type":"instagram|youtube|linkedin|book|movie|game|recipe|article|note|other|unknown",\
 			"title":"short English title","recommended_by":"person or null","tags":["lowercase","tags"],\
-			"search_text":"English paragraph for semantic search","body_text":"English Participant-facing body",\
-			"thumbnail_link":"https direct image URL or omit"}
+			"search_text":"English paragraph for semantic search","body_text":"English Participant-facing body"}
 
 			body_text rules:
 			- Always English.
@@ -50,12 +49,7 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 			- movie: include short description; add year, genre, main cast, and producer when known (omit unknown lines).
 			- other types: title-ish heading plus short description.
 			search_text must be English even if the intake is another language. Omit unknowns as null or [].
-			thumbnail_link rules:
-			- Always try hard to return a real https direct image URL (jpg/png/webp/gif) for the saved referent.
-			- Use web search: prefer the page's Open Graph / hero / cover image when a URL is present; \
-			  otherwise find an official or widely used cover/poster/product image that depicts that specific item.
-			- Never invent or fabricate a URL. Never use a decorative stock photo unrelated to the referent.
-			- Omit thumbnail_link only when you truly cannot find any suitable real image URL after searching.
+			Do not return a thumbnail or image URL field.
 			""".trim();
 
 	private final ChatModelPort chat;
@@ -110,9 +104,8 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 		Optional<String> recommendedBy = optionalNonBlank(textOrNull(node, "recommended_by"));
 		List<String> tags = parseTags(node.get("tags"));
 		Optional<String> searchText = optionalNonBlank(textOrNull(node, "search_text"));
-		Optional<String> thumbnailLink = optionalNonBlank(textOrNull(node, "thumbnail_link"));
 		return new EnrichmentResult.Ok(new SavedItemEnrichment(
-				sourceType, title, recommendedBy, tags, searchText, body.get(), thumbnailLink));
+				sourceType, title, recommendedBy, tags, searchText, body.get(), Optional.empty()));
 	}
 
 	private static String buildUserMessage(Optional<String> url, String bodyText) {

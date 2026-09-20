@@ -43,8 +43,8 @@ class JdbcSavedItemEmbeddingStoreTest {
 		modelId = new JdbcEmbeddingModelRegistry(dataSource)
 				.activate(new EmbeddingSpace("test-model", EmbeddingDimensions.DEFAULT), CatalogSyncStatus.SUCCEEDED)
 				.id();
-		catalogs.create(new Catalog(CHAT_A, 11L, 22L, List.of(new ThemeTopic("AI", 31L))));
-		catalogs.create(new Catalog(CHAT_B, 11L, 22L, List.of(new ThemeTopic("AI", 31L))));
+		catalogs.create(new Catalog(CHAT_A, List.of(new ThemeTopic("AI", 31L))));
+		catalogs.create(new Catalog(CHAT_B, List.of(new ThemeTopic("AI", 31L))));
 	}
 
 	@Test

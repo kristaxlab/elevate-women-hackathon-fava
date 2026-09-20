@@ -33,8 +33,8 @@ class IntentRouterTest {
 
 	private static final long CHAT_ID = -1001L;
 	private static final long MESSAGE_ID = 50L;
-	private static final long INBOX_THREAD = 11L;
-	private static final long SMART_SEARCH_THREAD = 22L;
+	private static final long GENERAL_THREAD = IntentRouter.GENERAL_THREAD_ID;
+	private static final long AI_THREAD = 31L;
 
 	private ScriptedClassifier classifier;
 	private RecordingNotify notify;
@@ -61,121 +61,104 @@ class IntentRouterTest {
 				filing,
 				search,
 				notify);
-		catalog = new Catalog(
-				CHAT_ID,
-				INBOX_THREAD,
-				SMART_SEARCH_THREAD,
-				List.of(new ThemeTopic("AI", 31L)));
+		catalog = new Catalog(CHAT_ID, List.of(new ThemeTopic("AI", AI_THREAD)));
 	}
 
 	@Test
-	void inboxSave_dispatchesFiling() {
+	void generalSave_dispatchesFiling() {
 		classifier.next = ActionIntent.SAVE;
 		RoutedRequest request = request(
-				MessageLocus.INBOX,
+				MessageLocus.GENERAL,
+				Optional.empty(),
 				"https://example.com/a",
 				List.of(new ExtractedUrl("https://example.com/a", 0, 19)),
 				false);
 
 		router.route(request, catalog);
 
+		assertThat(notify.replies).hasSize(1);
+		assertThat(notify.replies.getFirst().text()).isEqualTo(IntentRouter.ACK_SAVE);
 		assertThat(filingPort.filed).isTrue();
 		assertThat(search.calls).isEmpty();
-		assertThat(notify.replies).isEmpty();
 	}
 
 	@Test
-	void smartSearchSearch_dispatchesSearch() {
+	void generalSearch_dispatchesSearch() {
 		classifier.next = ActionIntent.SEARCH;
-		RoutedRequest request = request(MessageLocus.SMART_SEARCH, "any pilates tips?", List.of(), false);
+		RoutedRequest request = request(MessageLocus.GENERAL, Optional.empty(), "any pilates tips?", List.of(), false);
 
 		router.route(request, catalog);
 
-		assertThat(search.calls).containsExactly(new RecordingSearch.Call(CHAT_ID, "any pilates tips?"));
+		assertThat(notify.replies).hasSize(2);
+		assertThat(notify.replies.get(0).text()).isEqualTo(IntentRouter.ACK_SEARCH);
+		assertThat(notify.replies.get(1).text()).isEqualTo(CatalogSearchService.NOTHING_FOUND_MESSAGE);
+		assertThat(notify.replies.get(1).parseMode()).isEqualTo("HTML");
+		assertThat(search.calls).containsExactly(
+				new RecordingSearch.Call(CHAT_ID, "any pilates tips?", Optional.empty()));
 		assertThat(filingPort.filed).isFalse();
-		assertThat(notify.replies).hasSize(1);
-		assertThat(notify.replies.getFirst().text()).isEqualTo(CatalogSearchService.NOTHING_FOUND_MESSAGE);
-		assertThat(notify.replies.getFirst().parseMode()).isEqualTo("HTML");
 	}
 
 	@Test
-	void inboxSearch_redirectsWithoutDispatch() {
-		classifier.next = ActionIntent.SEARCH;
-		RoutedRequest request = request(MessageLocus.INBOX, "what did I save about pasta?", List.of(), false);
-
-		router.route(request, catalog);
-
-		assertThat(filingPort.filed).isFalse();
-		assertThat(search.calls).isEmpty();
-		assertThat(notify.replies).hasSize(1);
-		assertThat(notify.replies.getFirst().text()).contains("Smart Search");
-	}
-
-	@Test
-	void smartSearchSave_redirectsWithoutDispatch() {
+	void themeSave_pinsAndMirrorsToGeneral() {
 		classifier.next = ActionIntent.SAVE;
 		RoutedRequest request = request(
-				MessageLocus.SMART_SEARCH,
-				"https://example.com/b",
-				List.of(new ExtractedUrl("https://example.com/b", 0, 19)),
+				MessageLocus.THEME,
+				Optional.of("AI"),
+				"https://example.com/theme",
+				List.of(new ExtractedUrl("https://example.com/theme", 0, 24)),
 				false);
 
 		router.route(request, catalog);
 
-		assertThat(filingPort.filed).isFalse();
+		assertThat(notify.replies.getFirst().text()).isEqualTo(IntentRouter.ACK_SAVE);
+		assertThat(filingPort.themeReplies).hasSize(1);
+		assertThat(filingPort.themeReplies.getFirst().messageThreadId()).isEqualTo(AI_THREAD);
+		assertThat(filingPort.themeReplies.getFirst().replyToMessageId()).isEqualTo(MESSAGE_ID);
+		assertThat(notify.forwards).containsExactly(
+				new RecordingNotify.Forward(CHAT_ID, 1L, GENERAL_THREAD));
+		assertThat(notify.threadPosts).containsExactly(
+				new RecordingNotify.ThreadPost(CHAT_ID, GENERAL_THREAD, IntentRouter.SAVED_PREFIX + "AI."));
 		assertThat(search.calls).isEmpty();
-		assertThat(notify.replies).hasSize(1);
-		assertThat(notify.replies.getFirst().text()).contains("Inbox");
 	}
 
 	@Test
-	void unclear_clarifiesWithoutDispatch() {
+	void themeSearch_passesForcedTheme() {
+		classifier.next = ActionIntent.SEARCH;
+		RoutedRequest request =
+				request(MessageLocus.THEME, Optional.of("AI"), "any pilates tips?", List.of(), false);
+
+		router.route(request, catalog);
+
+		assertThat(notify.replies.getFirst().text()).isEqualTo(IntentRouter.ACK_SEARCH);
+		assertThat(search.calls).containsExactly(
+				new RecordingSearch.Call(CHAT_ID, "any pilates tips?", Optional.of("AI")));
+		assertThat(filingPort.filed).isFalse();
+	}
+
+	@Test
+	void unclear_clarifies() {
 		classifier.next = ActionIntent.UNCLEAR;
-		RoutedRequest request = request(MessageLocus.INBOX, "thanks!", List.of(), false);
+		RoutedRequest request = request(MessageLocus.GENERAL, Optional.empty(), "thanks!", List.of(), false);
 
 		router.route(request, catalog);
 
 		assertThat(filingPort.filed).isFalse();
 		assertThat(search.calls).isEmpty();
 		assertThat(notify.replies).hasSize(1);
+		assertThat(notify.replies.getFirst().text()).isEqualTo(IntentRouter.CLARIFY);
 		assertThat(notify.replies.getFirst().text().toLowerCase(Locale.ROOT)).contains("save");
-		assertThat(notify.replies.getFirst().text().toLowerCase(Locale.ROOT)).contains("ask");
+		assertThat(notify.replies.getFirst().text().toLowerCase(Locale.ROOT)).contains("search");
 	}
 
 	@Test
-	void generalSave_nudgesWithoutDispatch() {
-		classifier.next = ActionIntent.SAVE;
+	void classifierError_failClosed() {
+		classifier.fail = true;
 		RoutedRequest request = request(
 				MessageLocus.GENERAL,
-				"https://example.com/c",
-				List.of(new ExtractedUrl("https://example.com/c", 0, 19)),
+				Optional.empty(),
+				"https://example.com/d",
+				List.of(),
 				false);
-
-		router.route(request, catalog);
-
-		assertThat(filingPort.filed).isFalse();
-		assertThat(search.calls).isEmpty();
-		assertThat(notify.replies).hasSize(1);
-		assertThat(notify.replies.getFirst().text()).contains("Inbox");
-	}
-
-	@Test
-	void generalSearch_nudgesWithoutDispatch() {
-		classifier.next = ActionIntent.SEARCH;
-		RoutedRequest request = request(MessageLocus.GENERAL, "recipes for pasta?", List.of(), false);
-
-		router.route(request, catalog);
-
-		assertThat(filingPort.filed).isFalse();
-		assertThat(search.calls).isEmpty();
-		assertThat(notify.replies).hasSize(1);
-		assertThat(notify.replies.getFirst().text()).contains("Smart Search");
-	}
-
-	@Test
-	void classifierError_failClosedWithoutDispatch() {
-		classifier.fail = true;
-		RoutedRequest request = request(MessageLocus.INBOX, "https://example.com/d", List.of(), false);
 
 		router.route(request, catalog);
 
@@ -190,14 +173,17 @@ class IntentRouterTest {
 		classifier.next = ActionIntent.SEARCH;
 		String question = "do I have similar recipes https://example.com/recipe?";
 		RoutedRequest request = request(
-				MessageLocus.SMART_SEARCH,
+				MessageLocus.GENERAL,
+				Optional.empty(),
 				question,
 				List.of(new ExtractedUrl("https://example.com/recipe", 28, 28)),
 				false);
 
 		router.route(request, catalog);
 
-		assertThat(search.calls).containsExactly(new RecordingSearch.Call(CHAT_ID, question));
+		assertThat(notify.replies.getFirst().text()).isEqualTo(IntentRouter.ACK_SEARCH);
+		assertThat(search.calls).containsExactly(
+				new RecordingSearch.Call(CHAT_ID, question, Optional.empty()));
 		assertThat(filingPort.filed).isFalse();
 	}
 
@@ -213,9 +199,14 @@ class IntentRouterTest {
 	}
 
 	private static RoutedRequest request(
-			MessageLocus locus, String text, List<ExtractedUrl> urls, boolean forwarded) {
+			MessageLocus locus,
+			Optional<String> themeName,
+			String text,
+			List<ExtractedUrl> urls,
+			boolean forwarded) {
+		long threadId = locus == MessageLocus.THEME ? AI_THREAD : GENERAL_THREAD;
 		return new RoutedRequest(
-				CHAT_ID, MESSAGE_ID, INBOX_THREAD, locus, 7L, text, urls, forwarded, null);
+				CHAT_ID, MESSAGE_ID, threadId, locus, themeName, 7L, text, urls, forwarded, null);
 	}
 
 	private static final class ScriptedClassifier implements ActionIntentClassifier {
@@ -233,22 +224,50 @@ class IntentRouterTest {
 
 	private static final class RecordingNotify implements ParticipantNotifyPort {
 		final List<Reply> replies = new ArrayList<>();
+		final List<ThreadPost> threadPosts = new ArrayList<>();
+		final List<Forward> forwards = new ArrayList<>();
 
 		@Override
 		public void replyToMessage(long chatId, long messageId, String text, String parseMode) {
 			replies.add(new Reply(chatId, messageId, text, parseMode));
 		}
 
+		@Override
+		public void sendToThread(long chatId, long messageThreadId, String text) {
+			threadPosts.add(new ThreadPost(chatId, messageThreadId, text));
+		}
+
+		@Override
+		public boolean forwardMessageToThread(long chatId, long fromMessageId, long toMessageThreadId) {
+			forwards.add(new Forward(chatId, fromMessageId, toMessageThreadId));
+			return true;
+		}
+
 		record Reply(long chatId, long messageId, String text, String parseMode) {
+		}
+
+		record ThreadPost(long chatId, long messageThreadId, String text) {
+		}
+
+		record Forward(long chatId, long fromMessageId, long toMessageThreadId) {
 		}
 	}
 
 	private static final class RecordingFiling implements FilingPort {
 		boolean filed;
+		final List<ThemeReply> themeReplies = new ArrayList<>();
 
 		@Override
 		public Optional<Long> sendTextToThread(long chatId, long messageThreadId, String text, String parseMode) {
 			filed = true;
+			return Optional.of(1L);
+		}
+
+		@Override
+		public Optional<Long> replyTextToThread(
+				long chatId, long messageThreadId, long replyToMessageId, String text, String parseMode) {
+			filed = true;
+			themeReplies.add(new ThemeReply(chatId, messageThreadId, replyToMessageId, text, parseMode));
 			return Optional.of(1L);
 		}
 
@@ -266,6 +285,10 @@ class IntentRouterTest {
 		@Override
 		public void answerCallbackQuery(String callbackQueryId) {
 		}
+
+		record ThemeReply(
+				long chatId, long messageThreadId, long replyToMessageId, String text, String parseMode) {
+		}
 	}
 
 	private static final class RecordingSearch implements CatalogSearchPort {
@@ -273,11 +296,16 @@ class IntentRouterTest {
 
 		@Override
 		public CatalogSearchResult answer(long chatId, String question) {
-			calls.add(new Call(chatId, question));
+			return answer(chatId, question, Optional.empty());
+		}
+
+		@Override
+		public CatalogSearchResult answer(long chatId, String question, Optional<String> forcedThemeName) {
+			calls.add(new Call(chatId, question, forcedThemeName));
 			return new CatalogSearchResult.NothingFound(CatalogSearchService.NOTHING_FOUND_MESSAGE);
 		}
 
-		record Call(long chatId, String question) {
+		record Call(long chatId, String question, Optional<String> forcedTheme) {
 		}
 	}
 

@@ -141,6 +141,7 @@ public final class ChatTopicClassifier implements TopicClassifier {
 				Reply with JSON only, no prose: {"theme":"<exact name from list>","confidence":<0.0-1.0>}
 				confidence is how sure you are that this is the single best Theme Topic.
 				Never invent themes. Never use Inbox or Smart Search.
+				If there is not a clear best Theme Topic, or if the draft is empty, reply with {"theme":null,"confidence":0.0}.
 				""".formatted(String.join(", ", themeNames)).trim();
 	}
 }

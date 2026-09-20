@@ -61,7 +61,7 @@ class EmbeddingSavedItemIndexerTest {
 		embeddings = new JdbcSavedItemEmbeddingStore(dataSource);
 		registry = new JdbcEmbeddingModelRegistry(dataSource);
 		registry.activate(new EmbeddingSpace("test-model", EmbeddingDimensions.DEFAULT), CatalogSyncStatus.SUCCEEDED);
-		catalogs.create(new Catalog(CHAT_ID, 1L, 2L, List.of(new ThemeTopic("AI", 3L))));
+		catalogs.create(new Catalog(CHAT_ID, List.of(new ThemeTopic("AI", 3L))));
 		indexer = new EmbeddingSavedItemIndexer(
 				new FixedEmbeddingPort(ones()), embeddings, registry, EmbeddingDimensions.DEFAULT);
 	}

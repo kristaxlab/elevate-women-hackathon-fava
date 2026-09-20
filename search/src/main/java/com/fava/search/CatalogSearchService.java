@@ -45,10 +45,23 @@ public final class CatalogSearchService implements CatalogSearchPort {
 
 	@Override
 	public CatalogSearchResult answer(long chatId, String question) {
+		return answer(chatId, question, Optional.empty());
+	}
+
+	@Override
+	public CatalogSearchResult answer(long chatId, String question, Optional<String> forcedThemeName) {
 		if (question == null || question.isBlank()) {
 			return new CatalogSearchResult.NothingFound(NOTHING_FOUND_MESSAGE);
 		}
 		StructuredQuery structured = queryParser.parse(question.trim());
+		if (forcedThemeName != null && forcedThemeName.isPresent()) {
+			StructuredQuery.Filters f = structured.filters();
+			structured = new StructuredQuery(
+					structured.query(),
+					structured.limit(),
+					new StructuredQuery.Filters(
+							f.sourceType(), f.since(), f.recommendedBy(), f.tags(), forcedThemeName));
+		}
 		List<SavedItem> ranked = itemsSearcher.retrieve(chatId, structured, maxDistance).stream()
 				.map(RankedSavedItem::item)
 				.toList();

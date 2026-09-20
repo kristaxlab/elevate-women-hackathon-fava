@@ -151,6 +151,15 @@ class DmUpdateHandlerTest {
 		public void copyMessage(long chatId, long fromMessageId, long toMessageThreadId) {
 		}
 
+		@Override
+		public boolean forwardMessage(long chatId, long fromMessageId, long toMessageThreadId) {
+			return true;
+		}
+
+		@Override
+		public void sendTextToThread(long chatId, long messageThreadId, String text) {
+		}
+
 		record PlainSent(long chatId, String text) {
 		}
 

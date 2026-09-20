@@ -1,0 +1,3 @@
+# Catalog Answer titles are Telegram HTML links
+
+Catalog Answers are shown in Telegram Smart Search. We decided to make each Citation **title** a clickable HTML link (Theme Topic deep link when present, otherwise an `http`/`https` Saved Item URL) and **not** show a separate bare URL line. Source type and optional comments stay plain text beside/under the title. Replies always use Telegram `parse_mode=HTML` with escaped free text; odd non-http(s) URLs are not linked. We rejected keeping auto-linkified bare URLs and rejected MarkdownV2 because free-form titles/comments are painful to escape. We deliberately did not change Telegram send’s existing warn-and-swallow failure behaviour in the same change—only avoided silently downgrading HTML replies to plain text.

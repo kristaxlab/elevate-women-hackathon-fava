@@ -8,13 +8,12 @@ import java.util.regex.Pattern;
 
 /**
  * Normalizes Inbox message facts into an Accepted draft or Rejected reason.
- * Accepts http(s) URLs and/or forwarded posts with text. No network calls.
+ * Accepts non-blank text (free-text save), http(s) URLs, and/or forwarded posts. No network calls.
  */
 public final class InboxMessageNormalizer {
 
-	static final String REJECT_UNSUPPORTED =
-			"I only accept http(s) links or forwarded Telegram posts in Inbox.";
-	static final String REJECT_EMPTY = "Nothing to save — send a link or forward a post.";
+	static final String REJECT_EMPTY =
+			"Nothing to save — describe what to save, send a link, or forward a post.";
 
 	private static final Pattern HTTP_URL = Pattern.compile(
 			"https?://[^\\s<>\\[\\]()\"']+",
@@ -28,12 +27,6 @@ public final class InboxMessageNormalizer {
 		Optional<String> url = firstUrl(facts, body);
 
 		boolean hasText = body != null && !body.isBlank();
-		if (!hasText && url.isEmpty()) {
-			return new NormalizeResult.Rejected(REJECT_EMPTY);
-		}
-		if (url.isEmpty() && !facts.forwarded()) {
-			return new NormalizeResult.Rejected(REJECT_UNSUPPORTED);
-		}
 		if (!hasText) {
 			return new NormalizeResult.Rejected(REJECT_EMPTY);
 		}

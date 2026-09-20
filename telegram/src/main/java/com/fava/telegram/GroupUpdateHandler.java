@@ -24,11 +24,11 @@ import org.springframework.context.MessageSource;
  *   <li>{@code my_chat_member} when Fava becomes admin → nudge toward Topics + {@code /setup}</li>
  *   <li>{@code /setup} with themes on the same message (e.g. {@code /setup AI, Fitness}), or
  *       {@code /setup} alone then the next message from the same admin with the theme list</li>
- *   <li>Messages in a configured Catalog's Inbox, Smart Search, or General → {@link IntentRouter}</li>
+ *   <li>Messages in a configured Catalog's General or Theme Topic → {@link IntentRouter}</li>
  *   <li>Theme Topic pick {@code callback_query} → complete Filing</li>
  *   <li>Non-command messages in an unconfigured group → prompt admins to run {@code /setup}</li>
  * </ul>
- * Theme Topics stay silent. Private chats are ignored (see {@link DmUpdateHandler}).
+ * Private chats are ignored (see {@link DmUpdateHandler}).
  */
 public final class GroupUpdateHandler {
 
@@ -171,7 +171,7 @@ public final class GroupUpdateHandler {
 		Optional<Catalog> configured = catalogStore.findByChatId(chatId);
 		if (configured.isPresent()) {
 			Catalog catalog = configured.get();
-			Optional<MessageLocus> locus = resolveLocus(message.messageThreadId(), catalog);
+			Optional<ResolvedLocus> locus = resolveLocus(message.messageThreadId(), catalog);
 			if (locus.isPresent()) {
 				intentRouter.route(toRoutedRequest(message, locus.get()), catalog);
 			}
@@ -183,32 +183,35 @@ public final class GroupUpdateHandler {
 		}
 	}
 
-	static Optional<MessageLocus> resolveLocus(Long threadId, Catalog catalog) {
-		if (threadId != null && threadId == catalog.inboxThreadId()) {
-			return Optional.of(MessageLocus.INBOX);
-		}
-		if (threadId != null && threadId == catalog.smartSearchThreadId()) {
-			return Optional.of(MessageLocus.SMART_SEARCH);
-		}
+	static Optional<ResolvedLocus> resolveLocus(Long threadId, Catalog catalog) {
 		if (threadId == null || threadId == GENERAL_THREAD_ID) {
-			return Optional.of(MessageLocus.GENERAL);
+			return Optional.of(new ResolvedLocus(MessageLocus.GENERAL, Optional.empty()));
+		}
+		for (ThemeTopic theme : catalog.themes()) {
+			if (threadId == theme.threadId()) {
+				return Optional.of(new ResolvedLocus(MessageLocus.THEME, Optional.of(theme.name())));
+			}
 		}
 		return Optional.empty();
 	}
 
-	private static RoutedRequest toRoutedRequest(TelegramMessage message, MessageLocus locus) {
+	private static RoutedRequest toRoutedRequest(TelegramMessage message, ResolvedLocus locus) {
 		var facts = InboxMessageFactsMapper.from(message);
 		Long userId = message.from() == null ? null : message.from().id();
 		return new RoutedRequest(
 				facts.chatId(),
 				facts.messageId(),
 				facts.threadId(),
-				locus,
+				locus.locus(),
+				locus.themeName(),
 				userId,
 				facts.text(),
 				facts.urls(),
 				facts.forwarded(),
 				facts.forwardOriginText());
+	}
+
+	record ResolvedLocus(MessageLocus locus, Optional<String> themeName) {
 	}
 
 	private void handleSetupCommand(TelegramMessage message) {

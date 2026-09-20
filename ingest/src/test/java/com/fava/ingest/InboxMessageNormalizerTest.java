@@ -58,13 +58,15 @@ class InboxMessageNormalizerTest {
 	}
 
 	@Test
-	void rejectsPlainNoteWithoutUrlOrForward() {
+	void acceptsPlainNoteWithoutUrlOrForward() {
 		InboxMessageFacts facts = facts("just a note to myself", List.of(), false, null);
 
 		NormalizeResult result = normalizer.normalize(facts);
 
-		assertThat(result).isInstanceOf(NormalizeResult.Rejected.class);
-		assertThat(((NormalizeResult.Rejected) result).reason()).isNotBlank();
+		assertThat(result).isInstanceOf(NormalizeResult.Accepted.class);
+		AcceptedDraft draft = ((NormalizeResult.Accepted) result).draft();
+		assertThat(draft.url()).isEmpty();
+		assertThat(draft.bodyText()).isEqualTo("just a note to myself");
 	}
 
 	@Test

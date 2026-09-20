@@ -62,12 +62,24 @@ public final class LlmSelectCatalogSearchService implements CatalogSearchPort {
 
 	@Override
 	public CatalogSearchResult answer(long chatId, String question) {
+		return answer(chatId, question, Optional.empty());
+	}
+
+	@Override
+	public CatalogSearchResult answer(long chatId, String question, Optional<String> forcedThemeName) {
 		if (question == null || question.isBlank()) {
 			return new CatalogSearchResult.NothingFound(NOTHING_MATCHED_MESSAGE);
 		}
 		List<SavedItem> candidates = savedItemStore.findNewestByCatalog(chatId, MAX_ITEMS);
+		if (forcedThemeName != null && forcedThemeName.isPresent()) {
+			String theme = forcedThemeName.get();
+			candidates = candidates.stream().filter(item -> theme.equals(item.themeName())).toList();
+		}
 		if (candidates.isEmpty()) {
-			return new CatalogSearchResult.NothingFound(EMPTY_CATALOG_MESSAGE);
+			return new CatalogSearchResult.NothingFound(
+					forcedThemeName != null && forcedThemeName.isPresent()
+							? NOTHING_MATCHED_MESSAGE
+							: EMPTY_CATALOG_MESSAGE);
 		}
 		Map<Long, SavedItem> byId = new LinkedHashMap<>();
 		for (SavedItem item : candidates) {

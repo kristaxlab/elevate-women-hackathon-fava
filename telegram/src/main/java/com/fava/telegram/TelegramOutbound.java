@@ -19,4 +19,14 @@ public interface TelegramOutbound {
 	void answerCallbackQuery(String callbackQueryId);
 
 	void copyMessage(long chatId, long fromMessageId, long toMessageThreadId);
+
+	/**
+	 * Telegram-forwards a message into another thread in the same chat.
+	 *
+	 * @return {@code true} when the forward succeeded
+	 */
+	boolean forwardMessage(long chatId, long fromMessageId, long toMessageThreadId);
+
+	/** Posts plain text into a forum thread. */
+	void sendTextToThread(long chatId, long messageThreadId, String text);
 }

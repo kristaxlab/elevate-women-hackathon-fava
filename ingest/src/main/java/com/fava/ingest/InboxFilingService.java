@@ -16,16 +16,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Files an Accepted Inbox draft: URL dedupe, Classifier Decision, enrich, persist, post to theme,
- * confirm; or ask for a Theme Topic pick when confidence is low, then complete Filing on callback.
- * Newly filed Saved Items are indexed for Smart Search (index-on-save; no backfill of older rows).
+ * Files an Accepted draft: URL dedupe, Classifier Decision (or pinned theme), enrich, persist, post
+ * to theme, confirm. Newly filed Saved Items are indexed for Catalog Search (index-on-save).
  */
 public final class InboxFilingService {
 
 	private static final Logger log = LoggerFactory.getLogger(InboxFilingService.class);
 
-	static final String FILED_PREFIX = "Filed → ";
-	static final String ALREADY_PREFIX = "Already saved → ";
+	static final String SAVED_PREFIX = "Saved to ";
+	static final String ALREADY_PREFIX = "Already saved to ";
 	static final String PICK_PROMPT = "Which Theme Topic should I file this under?";
 	/** Same fail-closed tone as Intent Router classification failures. */
 	static final String ENRICH_FAILED =
@@ -66,14 +65,11 @@ public final class InboxFilingService {
 		this.savedItemEnricher = savedItemEnricher;
 	}
 
+	/** General intake: classify Theme Topic (or ask via buttons), then file. */
 	public FilingResult file(AcceptedDraft draft, Catalog catalog) {
-		if (draft.url().isPresent()) {
-			Optional<SavedItem> existing = savedItems.findByCatalogAndUrl(catalog.chatId(), draft.url().get());
-			if (existing.isPresent()) {
-				String themeName = existing.get().themeName();
-				filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), ALREADY_PREFIX + themeName);
-				return new FilingResult.AlreadyFiled(themeName);
-			}
+		Optional<FilingResult> deduped = dedupeIfNeeded(draft, catalog);
+		if (deduped.isPresent()) {
+			return deduped.get();
 		}
 
 		List<ThemeTopic> themes = catalog.themes();
@@ -85,9 +81,19 @@ public final class InboxFilingService {
 		ClassifierDecision decision = topicClassifier.classify(draftText(draft), themeNames);
 
 		return switch (decision) {
-			case ClassifierDecision.Confident confident -> fileToTheme(draft, catalog, confident.themeName());
+			case ClassifierDecision.Confident confident ->
+					fileToTheme(draft, catalog, confident.themeName(), false);
 			case ClassifierDecision.NeedsUserPick ignored -> askThemePick(draft, themes);
 		};
+	}
+
+	/** Theme Topic intake: pin the theme; enriched body is a reply on the Source Message. */
+	public FilingResult filePinned(AcceptedDraft draft, Catalog catalog, String themeName) {
+		Optional<FilingResult> deduped = dedupeIfNeeded(draft, catalog);
+		if (deduped.isPresent()) {
+			return deduped.get();
+		}
+		return fileToTheme(draft, catalog, themeName, true);
 	}
 
 	/**
@@ -105,13 +111,27 @@ public final class InboxFilingService {
 				pendingBySource.put(pendingKey(chatId, sourceMessageId), draft);
 				return new FilingResult.AwaitingThemePick();
 			}
-			return fileToTheme(draft, catalog, themes.get(themeIndex).name());
+			return fileToTheme(draft, catalog, themes.get(themeIndex).name(), false);
 		}
 		finally {
 			if (callbackQueryId != null && !callbackQueryId.isBlank()) {
 				filingPort.answerCallbackQuery(callbackQueryId);
 			}
 		}
+	}
+
+	private Optional<FilingResult> dedupeIfNeeded(AcceptedDraft draft, Catalog catalog) {
+		if (draft.url().isEmpty()) {
+			return Optional.empty();
+		}
+		Optional<SavedItem> existing = savedItems.findByCatalogAndUrl(catalog.chatId(), draft.url().get());
+		if (existing.isEmpty()) {
+			return Optional.empty();
+		}
+		String themeName = existing.get().themeName();
+		filingPort.replyToMessage(
+				draft.chatId(), draft.sourceMessageId(), ALREADY_PREFIX + themeName + ".");
+		return Optional.of(new FilingResult.AlreadyFiled(themeName));
 	}
 
 	private FilingResult askThemePick(AcceptedDraft draft, List<ThemeTopic> themes) {
@@ -126,7 +146,8 @@ public final class InboxFilingService {
 		return new FilingResult.AwaitingThemePick();
 	}
 
-	private FilingResult fileToTheme(AcceptedDraft draft, Catalog catalog, String themeName) {
+	private FilingResult fileToTheme(
+			AcceptedDraft draft, Catalog catalog, String themeName, boolean replyInTheme) {
 		ThemeTopic theme = findTheme(catalog, themeName)
 				.orElseThrow(() -> new IllegalStateException("Unknown Theme Topic: " + themeName));
 		EnrichmentResult enrichmentResult;
@@ -143,12 +164,17 @@ public final class InboxFilingService {
 				filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), rejected.message());
 				yield new FilingResult.Failed(rejected.message());
 			}
-			case EnrichmentResult.Ok ok -> persistAndPost(draft, catalog, theme, ok.enrichment());
+			case EnrichmentResult.Ok ok ->
+					persistAndPost(draft, catalog, theme, ok.enrichment(), replyInTheme);
 		};
 	}
 
 	private FilingResult persistAndPost(
-			AcceptedDraft draft, Catalog catalog, ThemeTopic theme, SavedItemEnrichment enrichment) {
+			AcceptedDraft draft,
+			Catalog catalog,
+			ThemeTopic theme,
+			SavedItemEnrichment enrichment,
+			boolean replyInTheme) {
 		SavedItem saved = savedItems.save(new SavedItem(
 				null,
 				catalog.chatId(),
@@ -166,15 +192,25 @@ public final class InboxFilingService {
 				enrichment.thumbnailLink()));
 		FormattedThemeTopicMessage themeMessage =
 				ThemeTopicMessageFormatter.format(enrichment.bodyText(), enrichment.thumbnailLink());
-		Optional<Long> themeMessageId = filingPort.sendTextToThread(
-				catalog.chatId(), theme.threadId(), themeMessage.text(), themeMessage.parseMode());
+		Optional<Long> themeMessageId = replyInTheme
+				? filingPort.replyTextToThread(
+						catalog.chatId(),
+						theme.threadId(),
+						draft.sourceMessageId(),
+						themeMessage.text(),
+						themeMessage.parseMode())
+				: filingPort.sendTextToThread(
+						catalog.chatId(), theme.threadId(), themeMessage.text(), themeMessage.parseMode());
 		if (themeMessageId.isPresent()) {
 			saved = savedItems.updateUserLib(
 					saved.id(), SavedItem.USER_LIB_TYPE_TELEGRAM, Long.toString(themeMessageId.get()));
 		}
 		savedItemIndexer.index(saved);
-		filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), FILED_PREFIX + theme.name());
-		return new FilingResult.Filed(theme.name(), saved);
+		if (!replyInTheme) {
+			filingPort.replyToMessage(
+					draft.chatId(), draft.sourceMessageId(), SAVED_PREFIX + theme.name() + ".");
+		}
+		return new FilingResult.Filed(theme.name(), saved, themeMessageId);
 	}
 
 	private static Optional<ThemeTopic> findTheme(Catalog catalog, String themeName) {

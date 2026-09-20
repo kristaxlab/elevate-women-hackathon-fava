@@ -4,12 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Default Catalog Setup: parse themes, require forum mode, create System Topics + Theme Topics, persist.
+ * Default Catalog Setup: parse themes, require forum mode, create Theme Topics, persist.
  */
 public final class DefaultCatalogSetupService implements CatalogSetupService {
-
-	static final String INBOX_NAME = "Inbox";
-	static final String SMART_SEARCH_NAME = "Smart Search";
 
 	private final CatalogStore store;
 	private final CatalogForumPort forum;
@@ -34,15 +31,13 @@ public final class DefaultCatalogSetupService implements CatalogSetupService {
 			return new CatalogSetupResult.NeedsForum();
 		}
 
-		long inboxThreadId = forum.createForumTopic(chatId, INBOX_NAME);
-		long smartSearchThreadId = forum.createForumTopic(chatId, SMART_SEARCH_NAME);
 		List<ThemeTopic> themeTopics = new ArrayList<>();
 		for (String name : themes) {
 			long threadId = forum.createForumTopic(chatId, name);
 			themeTopics.add(new ThemeTopic(name, threadId));
 		}
 
-		Catalog catalog = new Catalog(chatId, inboxThreadId, smartSearchThreadId, themeTopics);
+		Catalog catalog = new Catalog(chatId, themeTopics);
 		CatalogCreateResult persisted = store.create(catalog);
 		return switch (persisted) {
 			case CatalogCreateResult.Created created -> new CatalogSetupResult.Success(created.catalog());

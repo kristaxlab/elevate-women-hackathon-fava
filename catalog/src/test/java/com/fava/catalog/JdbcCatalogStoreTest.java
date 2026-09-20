@@ -35,11 +35,7 @@ class JdbcCatalogStoreTest {
 
 	@Test
 	void create_persistsCatalogWithSystemAndThemeTopics_retrievableByChatId() {
-		Catalog catalog = new Catalog(
-				-100123L,
-				11L,
-				22L,
-				List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L)));
+		Catalog catalog = new Catalog(-100123L, List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L)));
 
 		CatalogCreateResult result = store.create(catalog);
 
@@ -50,18 +46,10 @@ class JdbcCatalogStoreTest {
 
 	@Test
 	void create_secondSetupForSameChat_isRejectedAndLeavesOriginalIntact() {
-		Catalog first = new Catalog(
-				-100456L,
-				1L,
-				2L,
-				List.of(new ThemeTopic("AI", 3L)));
+		Catalog first = new Catalog(-100456L, List.of(new ThemeTopic("AI", 3L)));
 		assertThat(store.create(first)).isInstanceOf(CatalogCreateResult.Created.class);
 
-		CatalogCreateResult second = store.create(new Catalog(
-				-100456L,
-				99L,
-				98L,
-				List.of(new ThemeTopic("Other", 97L))));
+		CatalogCreateResult second = store.create(new Catalog(-100456L, List.of(new ThemeTopic("Other", 97L))));
 
 		assertThat(second).isInstanceOf(CatalogCreateResult.AlreadyConfigured.class);
 		assertThat(((CatalogCreateResult.AlreadyConfigured) second).existing()).isEqualTo(first);

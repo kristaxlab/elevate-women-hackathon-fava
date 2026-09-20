@@ -15,10 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 public final class JdbcCatalogStore implements CatalogStore {
 
-	private static final RowMapper<CatalogRow> CATALOG_ROW = (rs, rowNum) -> new CatalogRow(
-			rs.getLong("chat_id"),
-			rs.getLong("inbox_thread_id"),
-			rs.getLong("smart_search_thread_id"));
+	private static final RowMapper<Long> CHAT_ID_ROW = (rs, rowNum) -> rs.getLong("chat_id");
 
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transactions;
@@ -38,12 +35,10 @@ public final class JdbcCatalogStore implements CatalogStore {
 			return transactions.execute(status -> {
 				jdbc.update(
 						"""
-								INSERT INTO catalogs (chat_id, inbox_thread_id, smart_search_thread_id)
-								VALUES (?, ?, ?)
+								INSERT INTO catalogs (chat_id)
+								VALUES (?)
 								""",
-						catalog.chatId(),
-						catalog.inboxThreadId(),
-						catalog.smartSearchThreadId());
+						catalog.chatId());
 				for (ThemeTopic theme : catalog.themes()) {
 					jdbc.update(
 							"""
@@ -66,18 +61,17 @@ public final class JdbcCatalogStore implements CatalogStore {
 
 	@Override
 	public Optional<Catalog> findByChatId(long chatId) {
-		List<CatalogRow> rows = jdbc.query(
+		List<Long> rows = jdbc.query(
 				"""
-						SELECT chat_id, inbox_thread_id, smart_search_thread_id
+						SELECT chat_id
 						FROM catalogs
 						WHERE chat_id = ?
 						""",
-				CATALOG_ROW,
+				CHAT_ID_ROW,
 				chatId);
 		if (rows.isEmpty()) {
 			return Optional.empty();
 		}
-		CatalogRow row = rows.getFirst();
 		List<ThemeTopic> themes = jdbc.query(
 				"""
 						SELECT name, thread_id
@@ -87,7 +81,7 @@ public final class JdbcCatalogStore implements CatalogStore {
 						""",
 				(ResultSet rs, int rowNum) -> new ThemeTopic(rs.getString("name"), rs.getLong("thread_id")),
 				chatId);
-		return Optional.of(new Catalog(row.chatId(), row.inboxThreadId(), row.smartSearchThreadId(), themes));
+		return Optional.of(new Catalog(chatId, themes));
 	}
 
 	@Override
@@ -97,8 +91,5 @@ public final class JdbcCatalogStore implements CatalogStore {
 				Integer.class,
 				chatId);
 		return count != null && count > 0;
-	}
-
-	private record CatalogRow(long chatId, long inboxThreadId, long smartSearchThreadId) {
 	}
 }

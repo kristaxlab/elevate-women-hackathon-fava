@@ -66,8 +66,8 @@ class CatalogSearchServiceTest {
 		modelId = new JdbcEmbeddingModelRegistry(dataSource)
 				.activate(new EmbeddingSpace("test-model", EmbeddingDimensions.DEFAULT), CatalogSyncStatus.SUCCEEDED)
 				.id();
-		catalogs.create(new Catalog(CHAT_ID, 1L, 2L, List.of(new ThemeTopic("AI", 3L), new ThemeTopic("Food", 4L))));
-		catalogs.create(new Catalog(OTHER_CHAT, 1L, 2L, List.of(new ThemeTopic("AI", 3L))));
+		catalogs.create(new Catalog(CHAT_ID, List.of(new ThemeTopic("AI", 3L), new ThemeTopic("Food", 4L))));
+		catalogs.create(new Catalog(OTHER_CHAT, List.of(new ThemeTopic("AI", 3L))));
 		introChat = new RecordingChatModel("Here are matching saves from your Catalog.");
 		search = newSearch("""
 				{"query":"pilates tips","limit":3,"filters":{}}

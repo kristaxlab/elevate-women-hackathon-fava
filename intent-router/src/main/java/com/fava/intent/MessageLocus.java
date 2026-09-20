@@ -1,10 +1,9 @@
 package com.fava.intent;
 
 /**
- * Where a Participant posted relative to Catalog system surfaces.
+ * Where a Participant posted for Intent Router intake.
  */
 public enum MessageLocus {
-	INBOX,
-	SMART_SEARCH,
-	GENERAL
+	GENERAL,
+	THEME
 }

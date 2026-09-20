@@ -226,20 +226,64 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 
 	@Override
 	public void copyMessage(long chatId, long fromMessageId, long toMessageThreadId) {
+		forwardMessage(chatId, fromMessageId, toMessageThreadId);
+	}
+
+	@Override
+	public boolean forwardMessage(long chatId, long fromMessageId, long toMessageThreadId) {
 		try {
 			String body = objectMapper.writeValueAsString(
-					new CopyMessageBody(chatId, chatId, fromMessageId, toMessageThreadId));
-			HttpResponse<String> response = postJson("copyMessage", body);
+					new ForwardMessageBody(chatId, chatId, fromMessageId, toMessageThreadId));
+			HttpResponse<String> response = postJson("forwardMessage", body);
 			if (response.statusCode() != 200) {
-				log.warn("copyMessage failed HTTP {}: {}", response.statusCode(), response.body());
+				log.warn("forwardMessage failed HTTP {}: {}", response.statusCode(), response.body());
+				return false;
 			}
+			CopyMessageResponse parsed = objectMapper.readValue(response.body(), CopyMessageResponse.class);
+			return parsed != null && parsed.ok();
 		}
 		catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			log.warn("copyMessage interrupted for chat {}", chatId);
+			log.warn("forwardMessage interrupted for chat {}", chatId);
+			return false;
 		}
 		catch (IOException e) {
-			log.warn("copyMessage failed for chat {}: {}", chatId, e.toString());
+			log.warn("forwardMessage failed for chat {}: {}", chatId, e.toString());
+			return false;
+		}
+	}
+
+	@Override
+	public void sendTextToThread(long chatId, long messageThreadId, String text) {
+		sendTextToThread(chatId, messageThreadId, text, null);
+	}
+
+	@Override
+	public Optional<Long> replyTextToThread(
+			long chatId, long messageThreadId, long replyToMessageId, String text, String parseMode) {
+		try {
+			String body = objectMapper.writeValueAsString(new SendMessageBody(
+					chatId, text, replyToMessageId, null, parseMode, messageThreadId));
+			HttpResponse<String> response = postJson("sendMessage", body);
+			if (response.statusCode() != 200) {
+				log.warn("replyTextToThread failed HTTP {}: {}", response.statusCode(), response.body());
+				return Optional.empty();
+			}
+			CopyMessageResponse parsed = objectMapper.readValue(response.body(), CopyMessageResponse.class);
+			if (parsed == null || !parsed.ok() || parsed.result() == null || parsed.result().messageId() <= 0) {
+				log.warn("replyTextToThread returned non-ok body for chat {}: {}", chatId, response.body());
+				return Optional.empty();
+			}
+			return Optional.of(parsed.result().messageId());
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			log.warn("replyTextToThread interrupted for chat {}", chatId);
+			return Optional.empty();
+		}
+		catch (IOException e) {
+			log.warn("replyTextToThread failed for chat {}: {}", chatId, e.toString());
+			return Optional.empty();
 		}
 	}
 
@@ -368,6 +412,15 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 			@JsonProperty("reply_markup") InlineKeyboardMarkup replyMarkup,
 			@JsonProperty("parse_mode") String parseMode,
 			@JsonProperty("message_thread_id") Long messageThreadId) {
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private record ForwardMessageBody(
+			@JsonProperty("chat_id") long chatId,
+			@JsonProperty("from_chat_id") long fromChatId,
+			@JsonProperty("message_id") long messageId,
+			@JsonProperty("message_thread_id") long messageThreadId) {
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)

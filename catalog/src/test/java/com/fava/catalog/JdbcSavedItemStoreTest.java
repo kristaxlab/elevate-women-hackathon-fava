@@ -34,11 +34,7 @@ class JdbcSavedItemStoreTest {
 		new JdbcTemplate(dataSource).execute("TRUNCATE saved_items, theme_topics, catalogs CASCADE");
 		catalogStore = new JdbcCatalogStore(dataSource);
 		savedItemStore = new JdbcSavedItemStore(dataSource);
-		catalogStore.create(new Catalog(
-				-100123L,
-				11L,
-				22L,
-				List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L))));
+		catalogStore.create(new Catalog(-100123L, List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L))));
 	}
 
 	@Test

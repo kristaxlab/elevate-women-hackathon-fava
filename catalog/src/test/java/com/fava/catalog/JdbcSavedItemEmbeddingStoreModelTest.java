@@ -45,7 +45,7 @@ class JdbcSavedItemEmbeddingStoreModelTest {
 		registry = new JdbcEmbeddingModelRegistry(dataSource);
 		activeModel = registry.activate(new EmbeddingSpace("test-model", DIMS), CatalogSyncStatus.IN_PROGRESS);
 		embeddings = new JdbcSavedItemEmbeddingStore(dataSource, DIMS);
-		catalogs.create(new Catalog(CHAT, 11L, 22L, List.of(new ThemeTopic("AI", 31L))));
+		catalogs.create(new Catalog(CHAT, List.of(new ThemeTopic("AI", 31L))));
 	}
 
 	@Test

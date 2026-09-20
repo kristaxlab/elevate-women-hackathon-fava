@@ -45,8 +45,7 @@ class CatalogItemListerTest {
 		embeddings = new JdbcSavedItemEmbeddingStore(dataSource);
 		models = new JdbcEmbeddingModelRegistry(dataSource);
 		models.activate(new EmbeddingSpace("test-model", EmbeddingDimensions.DEFAULT), CatalogSyncStatus.SUCCEEDED);
-		catalogs.create(new Catalog(
-				CHAT_ID, 11L, 22L, List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L))));
+		catalogs.create(new Catalog(CHAT_ID, List.of(new ThemeTopic("AI", 31L), new ThemeTopic("Fitness", 32L))));
 		lister = new CatalogItemLister(catalogs, savedItems, embeddings);
 	}
 

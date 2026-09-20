@@ -17,9 +17,7 @@ public final class CatalogSeeder {
 
 	private static final Logger log = LoggerFactory.getLogger(CatalogSeeder.class);
 
-	/** Synthetic forum thread ids for seed Catalogs (not real Telegram topics). */
-	static final long SEED_INBOX_THREAD = 101L;
-	static final long SEED_SMART_SEARCH_THREAD = 102L;
+	/** Synthetic forum thread ids for seed Catalog Theme Topics (not real Telegram topics). */
 	static final long SEED_THEME_THREAD_BASE = 201L;
 
 	private final CatalogStore catalogs;
@@ -69,8 +67,7 @@ public final class CatalogSeeder {
 		for (int i = 0; i < CatalogSeedCorpus.THEME_NAMES.size(); i++) {
 			themes.add(new ThemeTopic(CatalogSeedCorpus.THEME_NAMES.get(i), SEED_THEME_THREAD_BASE + i));
 		}
-		CatalogCreateResult created = catalogs.create(new Catalog(
-				chatId, SEED_INBOX_THREAD, SEED_SMART_SEARCH_THREAD, List.copyOf(themes)));
+		CatalogCreateResult created = catalogs.create(new Catalog(chatId, List.copyOf(themes)));
 		if (!(created instanceof CatalogCreateResult.Created)
 				&& !(created instanceof CatalogCreateResult.AlreadyConfigured)) {
 			throw new IllegalStateException("Unexpected Catalog create result: " + created);
