@@ -5,12 +5,7 @@ import com.fava.catalog.CatalogStore;
 import com.fava.catalog.DefaultCatalogSetupService;
 import com.fava.catalog.SavedItemIndexer;
 import com.fava.catalog.SavedItemStore;
-import com.fava.classify.ChatModelPort;
-import com.fava.classify.OpenAiCompatibleChatModel;
-import com.fava.classify.OpenRouterProperties;
 import com.fava.classify.TopicClassifier;
-import com.fava.ingest.ChatSavedItemEnricher;
-import com.fava.ingest.HeuristicSavedItemEnricher;
 import com.fava.ingest.InboxFilingService;
 import com.fava.ingest.InboxMessageNormalizer;
 import com.fava.ingest.SavedItemEnricher;
@@ -23,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
-@EnableConfigurationProperties({TelegramProperties.class, OpenRouterProperties.class})
+@EnableConfigurationProperties(TelegramProperties.class)
 public class TelegramConfiguration {
 
 	@Bean
@@ -50,19 +45,6 @@ public class TelegramConfiguration {
 			SavedItemEnricher savedItemEnricher) {
 		return new InboxFilingService(
 				savedItemStore, telegramBotClient, topicClassifier, savedItemIndexer, savedItemEnricher);
-	}
-
-	@Bean
-	SavedItemEnricher savedItemEnricher(OpenRouterProperties properties, ObjectMapper objectMapper) {
-		if (!properties.hasApiKey()) {
-			return new HeuristicSavedItemEnricher();
-		}
-		ChatModelPort chat = new OpenAiCompatibleChatModel(
-				properties.apiKey(),
-				properties.baseUrl(),
-				properties.chatModel(),
-				objectMapper);
-		return new ChatSavedItemEnricher(chat);
 	}
 
 	@Bean

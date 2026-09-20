@@ -6,7 +6,15 @@ package com.fava.classify;
 public interface ChatModelPort {
 
 	/**
-	 * Returns the assistant message text for a single-turn completion.
+	 * Returns the assistant message text for a single-turn completion (no tools).
 	 */
 	String complete(String systemPrompt, String userMessage);
+
+	/**
+	 * Returns the assistant message text for a single-turn completion with options.
+	 * Default ignores options and delegates to {@link #complete(String, String)} so fakes stay simple.
+	 */
+	default String complete(String systemPrompt, String userMessage, ChatCompletionOptions options) {
+		return complete(systemPrompt, userMessage);
+	}
 }

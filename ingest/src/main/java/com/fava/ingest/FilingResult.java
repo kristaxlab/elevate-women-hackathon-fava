@@ -16,4 +16,8 @@ public sealed interface FilingResult {
 	/** Low-confidence Classifier Decision: asked Participant to pick a Theme Topic; not persisted yet. */
 	record AwaitingThemePick() implements FilingResult {
 	}
+
+	/** Enrichment or Filing failed loudly; Participant was notified; nothing persisted for this attempt. */
+	record Failed(String message) implements FilingResult {
+	}
 }

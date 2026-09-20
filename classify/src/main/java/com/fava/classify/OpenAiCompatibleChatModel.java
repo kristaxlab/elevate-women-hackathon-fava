@@ -1,6 +1,8 @@
 package com.fava.classify;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -8,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
@@ -18,6 +21,9 @@ import tools.jackson.databind.ObjectMapper;
 public final class OpenAiCompatibleChatModel implements ChatModelPort {
 
 	private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleChatModel.class);
+
+	/** OpenRouter web-search tool budget (max_results and max_tool_calls). */
+	static final int WEB_SEARCH_CAP = 10;
 
 	private final String apiKey;
 	private final String baseUrl;
@@ -49,13 +55,14 @@ public final class OpenAiCompatibleChatModel implements ChatModelPort {
 
 	@Override
 	public String complete(String systemPrompt, String userMessage) {
+		return complete(systemPrompt, userMessage, ChatCompletionOptions.defaults());
+	}
+
+	@Override
+	public String complete(String systemPrompt, String userMessage, ChatCompletionOptions options) {
+		ChatCompletionOptions effective = options == null ? ChatCompletionOptions.defaults() : options;
 		try {
-			ChatRequest body = new ChatRequest(
-					model,
-					List.of(
-							new ChatMessage("system", systemPrompt),
-							new ChatMessage("user", userMessage)),
-					0.0);
+			ChatRequest body = buildRequest(systemPrompt, userMessage, effective);
 			String json = objectMapper.writeValueAsString(body);
 			HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
 					.timeout(Duration.ofSeconds(60))
@@ -85,6 +92,21 @@ public final class OpenAiCompatibleChatModel implements ChatModelPort {
 		}
 	}
 
+	private ChatRequest buildRequest(String systemPrompt, String userMessage, ChatCompletionOptions options) {
+		List<ChatMessage> messages = List.of(
+				new ChatMessage("system", systemPrompt),
+				new ChatMessage("user", userMessage));
+		if (!options.webSearch()) {
+			return new ChatRequest(model, messages, 0.0, null, null);
+		}
+		List<Map<String, Object>> tools = List.of(Map.of(
+				"type",
+				"openrouter:web_search",
+				"parameters",
+				Map.of("max_results", WEB_SEARCH_CAP)));
+		return new ChatRequest(model, messages, 0.0, tools, WEB_SEARCH_CAP);
+	}
+
 	private static String trimTrailingSlash(String url) {
 		if (url.endsWith("/")) {
 			return url.substring(0, url.length() - 1);
@@ -92,7 +114,13 @@ public final class OpenAiCompatibleChatModel implements ChatModelPort {
 		return url;
 	}
 
-	private record ChatRequest(String model, List<ChatMessage> messages, double temperature) {
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private record ChatRequest(
+			String model,
+			List<ChatMessage> messages,
+			double temperature,
+			List<Map<String, Object>> tools,
+			@JsonProperty("max_tool_calls") Integer maxToolCalls) {
 	}
 
 	private record ChatMessage(String role, String content) {

@@ -78,6 +78,10 @@ _Avoid_: prediction, label, category score
 A new Inbox candidate whose URL already exists as a Saved Item in the same Catalog. It is not filed again.
 _Avoid_: conflict, merge
 
+**Enrichment Strategy**:
+How Filing fills Saved Item metadata (source type, title, recommended by, tags, search text) before persist. Configurable: `single-llm-query` (LLM with OpenRouter web search allowed) or `no-op` (leave fields empty). Catalog Answers still must not use the open web.
+_Avoid_: scraper, oEmbed, fetch (those remain out of scope; see ADR-0002)
+
 ### Search
 
 **Catalog Question**:

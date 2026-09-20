@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Files an Accepted Inbox draft: URL dedupe, Classifier Decision, persist, copy, confirm;
@@ -20,9 +22,14 @@ import java.util.stream.IntStream;
  */
 public final class InboxFilingService {
 
+	private static final Logger log = LoggerFactory.getLogger(InboxFilingService.class);
+
 	static final String FILED_PREFIX = "Filed → ";
 	static final String ALREADY_PREFIX = "Already saved → ";
 	static final String PICK_PROMPT = "Which Theme Topic should I file this under?";
+	/** Same fail-closed tone as Intent Router classification failures. */
+	static final String ENRICH_FAILED =
+			"I couldn't save this right now. Please try again in a moment.";
 
 	private final SavedItemStore savedItems;
 	private final FilingPort filingPort;
@@ -35,7 +42,7 @@ public final class InboxFilingService {
 
 	public InboxFilingService(
 			SavedItemStore savedItems, FilingPort filingPort, TopicClassifier topicClassifier) {
-		this(savedItems, filingPort, topicClassifier, item -> {}, new HeuristicSavedItemEnricher());
+		this(savedItems, filingPort, topicClassifier, item -> {}, new NoOpSavedItemEnricher());
 	}
 
 	public InboxFilingService(
@@ -43,7 +50,7 @@ public final class InboxFilingService {
 			FilingPort filingPort,
 			TopicClassifier topicClassifier,
 			SavedItemIndexer savedItemIndexer) {
-		this(savedItems, filingPort, topicClassifier, savedItemIndexer, new HeuristicSavedItemEnricher());
+		this(savedItems, filingPort, topicClassifier, savedItemIndexer, new NoOpSavedItemEnricher());
 	}
 
 	public InboxFilingService(
@@ -122,7 +129,15 @@ public final class InboxFilingService {
 	private FilingResult fileToTheme(AcceptedDraft draft, Catalog catalog, String themeName) {
 		ThemeTopic theme = findTheme(catalog, themeName)
 				.orElseThrow(() -> new IllegalStateException("Unknown Theme Topic: " + themeName));
-		SavedItemEnrichment enrichment = enrichSafely(draft);
+		SavedItemEnrichment enrichment;
+		try {
+			enrichment = savedItemEnricher.enrich(draft.url(), draft.bodyText());
+		}
+		catch (RuntimeException e) {
+			log.warn("Saved Item enrichment failed for chat {}: {}", draft.chatId(), e.toString());
+			filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), ENRICH_FAILED);
+			return new FilingResult.Failed(ENRICH_FAILED);
+		}
 		SavedItem saved = savedItems.save(new SavedItem(
 				null,
 				catalog.chatId(),
@@ -146,15 +161,6 @@ public final class InboxFilingService {
 		savedItemIndexer.index(saved);
 		filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), FILED_PREFIX + theme.name());
 		return new FilingResult.Filed(theme.name(), saved);
-	}
-
-	private SavedItemEnrichment enrichSafely(AcceptedDraft draft) {
-		try {
-			return savedItemEnricher.enrich(draft.url(), draft.bodyText());
-		}
-		catch (RuntimeException e) {
-			return SavedItemEnrichment.empty();
-		}
 	}
 
 	private static Optional<ThemeTopic> findTheme(Catalog catalog, String themeName) {

@@ -11,3 +11,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context layout (`CONTEXT.md` + `docs/adr/` at repo root). See `docs/agents/domain.md`.
+
+### Engineering preferences
+
+Prefer **failing loudly** over silently degrading: missing required configuration should fail startup; pipeline failures should surface to the Participant (or fail the operation) rather than swallowing errors into empty/partial success.

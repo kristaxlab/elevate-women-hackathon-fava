@@ -146,7 +146,7 @@ class InboxFilingServiceTest {
 	}
 
 	@Test
-	void confidentDecision_whenEnricherThrows_stillFilesWithoutEnrichment() {
+	void confidentDecision_whenEnricherThrows_failsLoudlyWithoutPersisting() {
 		classifier.next = new ClassifierDecision.Confident("Fitness");
 		SavedItemEnricher boom = (url, body) -> {
 			throw new IllegalStateException("enricher down");
@@ -161,12 +161,12 @@ class InboxFilingServiceTest {
 
 		FilingResult result = filing.file(draft, catalog);
 
-		assertThat(result).isInstanceOf(FilingResult.Filed.class);
-		SavedItem stored = savedItemStore.findByCatalogAndUrl(CHAT_ID, "https://example.com/still").orElseThrow();
-		assertThat(stored.sourceType()).isEmpty();
-		assertThat(stored.searchText()).isEmpty();
+		assertThat(result).isInstanceOf(FilingResult.Failed.class);
+		assertThat(savedItemStore.findByCatalogAndUrl(CHAT_ID, "https://example.com/still")).isEmpty();
+		assertThat(telegram.copies).isEmpty();
 		assertThat(telegram.replies).containsExactly(
-				new RecordingFilingPort.Reply(CHAT_ID, 22L, "Filed → Fitness"));
+				new RecordingFilingPort.Reply(CHAT_ID, 22L, InboxFilingService.ENRICH_FAILED));
+		assertThat(telegram.replies.getFirst().text().toLowerCase()).contains("try again");
 	}
 
 	@Test

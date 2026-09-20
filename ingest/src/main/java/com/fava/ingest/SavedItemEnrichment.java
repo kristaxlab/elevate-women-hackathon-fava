@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Structured metadata extracted for a Saved Item at save time (LLM + heuristics).
+ * Structured metadata extracted for a Saved Item at Filing time (Enrichment Strategy).
  */
 public record SavedItemEnrichment(
 		Optional<SourceType> sourceType,

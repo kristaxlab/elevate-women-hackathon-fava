@@ -1,6 +1,7 @@
 package com.fava.ingest;
 
 import com.fava.catalog.SourceType;
+import com.fava.classify.ChatCompletionOptions;
 import com.fava.classify.ChatModelPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,14 +13,16 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * LLM enrichment of Saved Item metadata plus URL heuristics when the model fails or omits type.
+ * LLM Enrichment Strategy ({@code single-llm-query}): metadata via chat completion with OpenRouter
+ * web search. Does not apply URL heuristics; failures propagate to the caller.
  */
 public final class ChatSavedItemEnricher implements SavedItemEnricher {
 
 	private static final Logger log = LoggerFactory.getLogger(ChatSavedItemEnricher.class);
 
 	private static final String SYSTEM = """
-			You enrich a personal catalog save. Reply with JSON only (no markdown):
+			You enrich a personal catalog save. You may use web search when needed to identify \
+			books, movies, or other references. Reply with JSON only (no markdown):
 			{"source_type":"instagram|youtube|linkedin|book|movie|game|recipe|article|note|other|unknown",\
 			"title":"short English title","recommended_by":"person or null",\
 			"tags":["lowercase","tags"],"search_text":"English paragraph for semantic search"}
@@ -40,40 +43,30 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 
 	@Override
 	public SavedItemEnrichment enrich(Optional<String> url, String bodyText) {
-		Optional<SourceType> heuristicType = UrlSourceTypeHeuristics.fromUrl(url);
 		String user = buildUserMessage(url, bodyText);
 		String raw;
 		try {
-			raw = chat.complete(SYSTEM, user);
+			raw = chat.complete(SYSTEM, user, ChatCompletionOptions.withWebSearch());
 		}
 		catch (RuntimeException e) {
 			log.warn("Chat model failed during Saved Item enrichment: {}", e.toString());
-			return heuristicOnly(heuristicType);
+			throw new IllegalStateException("Saved Item enrichment failed", e);
 		}
-		return parseOrHeuristic(raw, heuristicType);
+		return parseOrThrow(raw);
 	}
 
-	private SavedItemEnrichment parseOrHeuristic(String raw, Optional<SourceType> heuristicType) {
+	private SavedItemEnrichment parseOrThrow(String raw) {
 		Optional<JsonNode> json = extractJson(raw);
 		if (json.isEmpty()) {
-			return heuristicOnly(heuristicType);
+			throw new IllegalStateException("Saved Item enrichment returned invalid JSON");
 		}
 		JsonNode node = json.get();
-		Optional<SourceType> parsedType = parseSourceType(textOrNull(node, "source_type"));
-		Optional<SourceType> sourceType = parsedType
-				.filter(t -> t != SourceType.UNKNOWN)
-				.or(() -> heuristicType)
-				.or(() -> parsedType);
+		Optional<SourceType> sourceType = parseSourceType(textOrNull(node, "source_type"));
 		Optional<String> title = optionalNonBlank(textOrNull(node, "title"));
 		Optional<String> recommendedBy = optionalNonBlank(textOrNull(node, "recommended_by"));
 		List<String> tags = parseTags(node.get("tags"));
 		Optional<String> searchText = optionalNonBlank(textOrNull(node, "search_text"));
 		return new SavedItemEnrichment(sourceType, title, recommendedBy, tags, searchText);
-	}
-
-	private static SavedItemEnrichment heuristicOnly(Optional<SourceType> heuristicType) {
-		return new SavedItemEnrichment(
-				heuristicType, Optional.empty(), Optional.empty(), List.of(), Optional.empty());
 	}
 
 	private static String buildUserMessage(Optional<String> url, String bodyText) {

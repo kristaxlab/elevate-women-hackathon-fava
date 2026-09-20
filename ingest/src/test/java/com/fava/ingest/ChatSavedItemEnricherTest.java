@@ -1,8 +1,10 @@
 package com.fava.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fava.catalog.SourceType;
+import com.fava.classify.ChatCompletionOptions;
 import com.fava.classify.ChatModelPort;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -25,35 +27,32 @@ class ChatSavedItemEnricherTest {
 		assertThat(enrichment.recommendedBy()).contains("Anna");
 		assertThat(enrichment.tags()).containsExactly("italian", "dinner");
 		assertThat(enrichment.searchText()).contains("A pasta recipe recommended by Anna");
+		assertThat(chat.lastOptions.get()).isEqualTo(ChatCompletionOptions.withWebSearch());
 	}
 
 	@Test
-	void llmFailure_fallsBackToUrlHeuristicSourceType() {
+	void llmFailure_throws() {
 		FakeChat chat = new FakeChat(new RuntimeException("boom"));
 		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
 
-		SavedItemEnrichment enrichment = enricher.enrich(
-				Optional.of("https://www.instagram.com/p/ABC/"), "caption");
-
-		assertThat(enrichment.sourceType()).contains(SourceType.INSTAGRAM);
-		assertThat(enrichment.title()).isEmpty();
-		assertThat(enrichment.searchText()).isEmpty();
-		assertThat(enrichment.tags()).isEmpty();
+		assertThatThrownBy(() -> enricher.enrich(
+						Optional.of("https://www.instagram.com/p/ABC/"), "caption"))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("enrich");
 	}
 
 	@Test
-	void invalidJson_fallsBackToYoutubeHeuristic() {
+	void invalidJson_throws() {
 		FakeChat chat = new FakeChat("not-json");
 		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
 
-		SavedItemEnrichment enrichment = enricher.enrich(
-				Optional.of("https://youtu.be/xyz"), "watch later");
-
-		assertThat(enrichment.sourceType()).contains(SourceType.YOUTUBE);
+		assertThatThrownBy(() -> enricher.enrich(Optional.of("https://youtu.be/xyz"), "watch later"))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("JSON");
 	}
 
 	@Test
-	void unknownSourceTypeFromLlm_prefersUrlHeuristic() {
+	void unknownSourceTypeFromLlm_keptWithoutUrlHeuristic() {
 		FakeChat chat = new FakeChat("""
 				{"source_type":"unknown","title":"Post","recommended_by":null,"tags":[],\
 				"search_text":"An Instagram post"}
@@ -63,7 +62,7 @@ class ChatSavedItemEnricherTest {
 		SavedItemEnrichment enrichment = enricher.enrich(
 				Optional.of("https://instagram.com/p/1"), "hi");
 
-		assertThat(enrichment.sourceType()).contains(SourceType.INSTAGRAM);
+		assertThat(enrichment.sourceType()).contains(SourceType.UNKNOWN);
 		assertThat(enrichment.title()).contains("Post");
 		assertThat(enrichment.searchText()).contains("An Instagram post");
 	}
@@ -72,6 +71,7 @@ class ChatSavedItemEnricherTest {
 		private final String response;
 		private final RuntimeException error;
 		final AtomicReference<String> lastUser = new AtomicReference<>();
+		final AtomicReference<ChatCompletionOptions> lastOptions = new AtomicReference<>();
 
 		FakeChat(String response) {
 			this.response = response;
@@ -85,7 +85,13 @@ class ChatSavedItemEnricherTest {
 
 		@Override
 		public String complete(String systemPrompt, String userMessage) {
+			return complete(systemPrompt, userMessage, ChatCompletionOptions.defaults());
+		}
+
+		@Override
+		public String complete(String systemPrompt, String userMessage, ChatCompletionOptions options) {
 			lastUser.set(userMessage);
+			lastOptions.set(options);
 			if (error != null) {
 				throw error;
 			}

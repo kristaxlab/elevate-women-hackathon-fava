@@ -24,6 +24,9 @@ fava:
   # Smart Search: llm-select (default) dumps newest items to the LLM; rag uses embeddings
   search:
     strategy: ${FAVA_SEARCH_STRATEGY:llm-select}
+  # Filing enrichment: single-llm-query (default, needs OpenRouter key) or no-op
+  enrich:
+    strategy: ${FAVA_ENRICH_STRATEGY:single-llm-query}
   # Seed-only test Catalog (~30 items). Off by default — see docs/seed-catalog.md
   seed:
     enabled: ${FAVA_SEED_ENABLED:false}
