@@ -52,6 +52,7 @@ public final class GroupUpdateHandler {
 	private final Supplier<Long> botUserId;
 	private final InboxFilingService inboxFiling;
 	private final IntentRouter intentRouter;
+	private final MediaGroupAssembler mediaGroups;
 
 	/** chatId → userId awaiting theme list after bare {@code /setup}. */
 	private final Map<Long, Long> pendingThemeListByChat = new ConcurrentHashMap<>();
@@ -65,6 +66,28 @@ public final class GroupUpdateHandler {
 			Supplier<Long> botUserId,
 			InboxFilingService inboxFiling,
 			IntentRouter intentRouter) {
+		this(
+				messages,
+				outbound,
+				catalogStore,
+				setupService,
+				chatAdminPort,
+				botUserId,
+				inboxFiling,
+				intentRouter,
+				new MediaGroupAssembler());
+	}
+
+	GroupUpdateHandler(
+			MessageSource messages,
+			TelegramOutbound outbound,
+			CatalogStore catalogStore,
+			CatalogSetupService setupService,
+			ChatAdminPort chatAdminPort,
+			Supplier<Long> botUserId,
+			InboxFilingService inboxFiling,
+			IntentRouter intentRouter,
+			MediaGroupAssembler mediaGroups) {
 		this.messages = messages;
 		this.outbound = outbound;
 		this.catalogStore = catalogStore;
@@ -73,6 +96,7 @@ public final class GroupUpdateHandler {
 		this.botUserId = botUserId;
 		this.inboxFiling = inboxFiling;
 		this.intentRouter = intentRouter;
+		this.mediaGroups = mediaGroups;
 	}
 
 	public void handle(TelegramUpdate update) {
@@ -173,7 +197,13 @@ public final class GroupUpdateHandler {
 			Catalog catalog = configured.get();
 			Optional<ResolvedLocus> locus = resolveLocus(message.messageThreadId(), catalog);
 			if (locus.isPresent()) {
-				intentRouter.route(toRoutedRequest(message, locus.get()), catalog);
+				ResolvedLocus resolved = locus.get();
+				boolean buffered = mediaGroups.offer(
+						message,
+						assembled -> intentRouter.route(toRoutedRequest(assembled, resolved), catalog));
+				if (!buffered) {
+					intentRouter.route(toRoutedRequest(message, resolved), catalog);
+				}
 			}
 			return;
 		}
@@ -208,7 +238,27 @@ public final class GroupUpdateHandler {
 				facts.text(),
 				facts.urls(),
 				facts.forwarded(),
-				facts.forwardOriginText());
+				facts.forwardOriginText(),
+				facts.images());
+	}
+
+	private static RoutedRequest toRoutedRequest(
+			MediaGroupAssembler.AssembledMediaGroup assembled, ResolvedLocus locus) {
+		TelegramMessage message = assembled.anchor();
+		var facts = InboxMessageFactsMapper.from(message);
+		Long userId = message.from() == null ? null : message.from().id();
+		return new RoutedRequest(
+				facts.chatId(),
+				facts.messageId(),
+				facts.threadId(),
+				locus.locus(),
+				locus.themeName(),
+				userId,
+				facts.text(),
+				facts.urls(),
+				facts.forwarded(),
+				facts.forwardOriginText(),
+				assembled.images());
 	}
 
 	record ResolvedLocus(MessageLocus locus, Optional<String> themeName) {

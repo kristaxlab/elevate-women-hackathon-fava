@@ -12,9 +12,23 @@ public record InboxMessageFacts(
 		String text,
 		List<ExtractedUrl> urls,
 		boolean forwarded,
-		String forwardOriginText) {
+		String forwardOriginText,
+		List<InboxImageRef> images) {
 
 	public InboxMessageFacts {
 		urls = urls == null ? List.of() : List.copyOf(urls);
+		images = images == null ? List.of() : List.copyOf(images);
+	}
+
+	/** Convenience for text-only facts (no images). */
+	public InboxMessageFacts(
+			long chatId,
+			long messageId,
+			Long threadId,
+			String text,
+			List<ExtractedUrl> urls,
+			boolean forwarded,
+			String forwardOriginText) {
+		this(chatId, messageId, threadId, text, urls, forwarded, forwardOriginText, List.of());
 	}
 }

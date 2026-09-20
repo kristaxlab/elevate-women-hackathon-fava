@@ -35,13 +35,20 @@ public final class InboxFilingService {
 	private final TopicClassifier topicClassifier;
 	private final SavedItemIndexer savedItemIndexer;
 	private final SavedItemEnricher savedItemEnricher;
+	private final InboxMediaDownloader mediaDownloader;
 
 	/** Pending drafts awaiting Theme Topic pick: key = chatId + ':' + sourceMessageId. */
 	private final Map<String, AcceptedDraft> pendingBySource = new ConcurrentHashMap<>();
 
 	public InboxFilingService(
 			SavedItemStore savedItems, FilingPort filingPort, TopicClassifier topicClassifier) {
-		this(savedItems, filingPort, topicClassifier, item -> {}, new NoOpSavedItemEnricher());
+		this(
+				savedItems,
+				filingPort,
+				topicClassifier,
+				item -> {},
+				new NoOpSavedItemEnricher(),
+				new NoOpInboxMediaDownloader());
 	}
 
 	public InboxFilingService(
@@ -49,7 +56,13 @@ public final class InboxFilingService {
 			FilingPort filingPort,
 			TopicClassifier topicClassifier,
 			SavedItemIndexer savedItemIndexer) {
-		this(savedItems, filingPort, topicClassifier, savedItemIndexer, new NoOpSavedItemEnricher());
+		this(
+				savedItems,
+				filingPort,
+				topicClassifier,
+				savedItemIndexer,
+				new NoOpSavedItemEnricher(),
+				new NoOpInboxMediaDownloader());
 	}
 
 	public InboxFilingService(
@@ -58,11 +71,28 @@ public final class InboxFilingService {
 			TopicClassifier topicClassifier,
 			SavedItemIndexer savedItemIndexer,
 			SavedItemEnricher savedItemEnricher) {
+		this(
+				savedItems,
+				filingPort,
+				topicClassifier,
+				savedItemIndexer,
+				savedItemEnricher,
+				new NoOpInboxMediaDownloader());
+	}
+
+	public InboxFilingService(
+			SavedItemStore savedItems,
+			FilingPort filingPort,
+			TopicClassifier topicClassifier,
+			SavedItemIndexer savedItemIndexer,
+			SavedItemEnricher savedItemEnricher,
+			InboxMediaDownloader mediaDownloader) {
 		this.savedItems = savedItems;
 		this.filingPort = filingPort;
 		this.topicClassifier = topicClassifier;
 		this.savedItemIndexer = savedItemIndexer;
 		this.savedItemEnricher = savedItemEnricher;
+		this.mediaDownloader = mediaDownloader;
 	}
 
 	/** General intake: classify Theme Topic (or ask via buttons), then file. */
@@ -152,7 +182,8 @@ public final class InboxFilingService {
 				.orElseThrow(() -> new IllegalStateException("Unknown Theme Topic: " + themeName));
 		EnrichmentResult enrichmentResult;
 		try {
-			enrichmentResult = savedItemEnricher.enrich(draft.url(), draft.bodyText());
+			List<DownloadedImage> images = mediaDownloader.download(draft.images());
+			enrichmentResult = savedItemEnricher.enrich(draft.url(), draft.bodyText(), images);
 		}
 		catch (RuntimeException e) {
 			log.warn("Saved Item enrichment failed for chat {}: {}", draft.chatId(), e.toString());

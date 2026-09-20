@@ -1,5 +1,7 @@
 package com.fava.classify;
 
+import java.util.List;
+
 /**
  * Thin chat completion seam. Fake in tests; OpenAI-compatible HTTP in production.
  */
@@ -22,5 +24,19 @@ public interface ChatModelPort {
 					"web search requested but this ChatModelPort does not support tools");
 		}
 		return complete(systemPrompt, userMessage);
+	}
+
+	/**
+	 * Multimodal completion with optional images. Default rejects non-empty images.
+	 */
+	default String complete(
+			String systemPrompt,
+			String userMessage,
+			List<ChatImage> images,
+			ChatCompletionOptions options) {
+		if (images != null && !images.isEmpty()) {
+			throw new UnsupportedOperationException("vision not supported by this ChatModelPort");
+		}
+		return complete(systemPrompt, userMessage, options);
 	}
 }

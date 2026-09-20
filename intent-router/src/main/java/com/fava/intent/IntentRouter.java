@@ -50,12 +50,17 @@ public final class IntentRouter {
 
 	public void route(RoutedRequest request, Catalog catalog) {
 		ActionIntent intent;
-		try {
-			intent = classifier.classify(request);
+		if (request.hasImages()) {
+			intent = ActionIntent.SAVE;
 		}
-		catch (RuntimeException e) {
-			notify.replyToMessage(request.chatId(), request.messageId(), INTENT_FAILED);
-			return;
+		else {
+			try {
+				intent = classifier.classify(request);
+			}
+			catch (RuntimeException e) {
+				notify.replyToMessage(request.chatId(), request.messageId(), INTENT_FAILED);
+				return;
+			}
 		}
 
 		if (intent == ActionIntent.UNCLEAR) {

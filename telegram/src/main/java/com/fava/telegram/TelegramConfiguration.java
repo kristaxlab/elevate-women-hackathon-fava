@@ -45,7 +45,12 @@ public class TelegramConfiguration {
 			SavedItemIndexer savedItemIndexer,
 			SavedItemEnricher savedItemEnricher) {
 		return new InboxFilingService(
-				savedItemStore, telegramBotClient, topicClassifier, savedItemIndexer, savedItemEnricher);
+				savedItemStore,
+				telegramBotClient,
+				topicClassifier,
+				savedItemIndexer,
+				savedItemEnricher,
+				telegramBotClient);
 	}
 
 	@Bean

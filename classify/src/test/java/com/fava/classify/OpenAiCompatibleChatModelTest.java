@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +45,28 @@ class OpenAiCompatibleChatModelTest {
 		if (server != null) {
 			server.stop(0);
 		}
+	}
+
+	@Test
+	void visionImages_sendsMultimodalUserContent() {
+		OpenAiCompatibleChatModel model =
+				new OpenAiCompatibleChatModel("key", baseUrl, "test-model", MAPPER);
+
+		assertThat(model.complete(
+						"sys",
+						"read this",
+						List.of(new ChatImage(new byte[] {1, 2, 3}, "image/png")),
+						ChatCompletionOptions.defaults()))
+				.isEqualTo("ok");
+
+		JsonNode body = MAPPER.readTree(lastBody.get());
+		JsonNode content = body.path("messages").get(1).path("content");
+		assertThat(content.isArray()).isTrue();
+		assertThat(content.get(0).path("type").asText()).isEqualTo("text");
+		assertThat(content.get(0).path("text").asText()).isEqualTo("read this");
+		assertThat(content.get(1).path("type").asText()).isEqualTo("image_url");
+		assertThat(content.get(1).path("image_url").path("url").asText())
+				.startsWith("data:image/png;base64,");
 	}
 
 	@Test

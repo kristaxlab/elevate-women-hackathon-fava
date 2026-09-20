@@ -79,6 +79,47 @@ class InboxMessageNormalizerTest {
 	}
 
 	@Test
+	void acceptsPhotoOnlyWithoutCaption() {
+		InboxMessageFacts facts = new InboxMessageFacts(
+				-100L,
+				7L,
+				11L,
+				null,
+				List.of(),
+				false,
+				null,
+				List.of(new InboxImageRef("AgAC_photo", 12_000, "image/jpeg")));
+
+		NormalizeResult result = normalizer.normalize(facts);
+
+		assertThat(result).isInstanceOf(NormalizeResult.Accepted.class);
+		AcceptedDraft draft = ((NormalizeResult.Accepted) result).draft();
+		assertThat(draft.bodyText()).isEmpty();
+		assertThat(draft.images()).hasSize(1);
+		assertThat(draft.images().getFirst().fileId()).isEqualTo("AgAC_photo");
+	}
+
+	@Test
+	void acceptsPhotoWithCaption() {
+		InboxMessageFacts facts = new InboxMessageFacts(
+				-100L,
+				7L,
+				11L,
+				"flyer from the market",
+				List.of(),
+				false,
+				null,
+				List.of(new InboxImageRef("AgAC_photo", 12_000, "image/jpeg")));
+
+		NormalizeResult result = normalizer.normalize(facts);
+
+		assertThat(result).isInstanceOf(NormalizeResult.Accepted.class);
+		AcceptedDraft draft = ((NormalizeResult.Accepted) result).draft();
+		assertThat(draft.bodyText()).isEqualTo("flyer from the market");
+		assertThat(draft.images()).hasSize(1);
+	}
+
+	@Test
 	void rejectsForwardWithNoText() {
 		InboxMessageFacts facts = facts(null, List.of(), true, null);
 

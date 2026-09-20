@@ -13,6 +13,7 @@ import com.fava.catalog.SavedItemFilters;
 import com.fava.catalog.SavedItemStore;
 import com.fava.catalog.ThemeTopic;
 import com.fava.classify.FirstThemeTopicClassifier;
+import com.fava.ingest.DownloadedImage;
 import com.fava.ingest.EnrichmentResult;
 import com.fava.ingest.FilingCallbackButton;
 import com.fava.ingest.InboxFilingService;
@@ -77,7 +78,14 @@ class GroupUpdateHandlerTest {
 		catalogSearch = new ScriptedCatalogSearch();
 		CatalogSetupService setup = new DefaultCatalogSetupService(store, forum);
 		InboxFilingService filing = new InboxFilingService(
-				savedItems, outbound, new FirstThemeTopicClassifier(), item -> {}, passthroughEnricher());
+				savedItems,
+				outbound,
+				new FirstThemeTopicClassifier(),
+				item -> {},
+				passthroughEnricher(),
+				images -> images.stream()
+						.map(ref -> new DownloadedImage(new byte[] {1, 2, 3}, ref.mimeType()))
+						.toList());
 		StaticMessageSource messages = messages();
 		handler = new GroupUpdateHandler(
 				messages,
@@ -209,6 +217,38 @@ class GroupUpdateHandlerTest {
 		assertThat(outbound.replies.getFirst().text()).isEqualTo("I received your message. Saving…");
 		assertThat(outbound.themePosts).containsExactly(
 				new RecordingOutbound.ThemePost(CHAT_ID, FITNESS_THREAD, "hello"));
+		assertThat(outbound.forwards).containsExactly(
+				new RecordingOutbound.Forward(CHAT_ID, 777L, GENERAL_THREAD));
+		assertThat(outbound.threadTexts).containsExactly(
+				new RecordingOutbound.ThreadText(CHAT_ID, GENERAL_THREAD, "Saved to Fitness."));
+	}
+
+	@Test
+	void generalPhoto_hardRoutesSaveWithoutClassifier() {
+		seedConfiguredCatalog();
+
+		handler.handle(groupPhoto(MEMBER_ID, "market flyer", GENERAL_THREAD, "AgAC_photo"));
+
+		assertThat(outbound.replies.getFirst().text()).isEqualTo("I received your message. Saving…");
+		assertThat(outbound.themePosts).isNotEmpty();
+		assertThat(outbound.themePosts.getFirst().text()).isEqualTo("market flyer");
+		assertThat(outbound.replies.stream().map(RecordingOutbound.Reply::text).toList())
+				.contains("Saved to AI.");
+		assertThat(savedItems.byId.values()).hasSize(1);
+		SavedItem saved = savedItems.byId.values().iterator().next();
+		assertThat(saved.bodyText()).isEqualTo("market flyer");
+		assertThat(saved.thumbnailLink()).isEmpty();
+	}
+
+	@Test
+	void themeTopicPhoto_hardRoutesSaveAndMirrors() {
+		seedConfiguredCatalog();
+
+		handler.handle(groupPhoto(MEMBER_ID, "studio schedule", FITNESS_THREAD, "AgAC_theme"));
+
+		assertThat(outbound.replies.getFirst().text()).isEqualTo("I received your message. Saving…");
+		assertThat(outbound.themePosts).containsExactly(
+				new RecordingOutbound.ThemePost(CHAT_ID, FITNESS_THREAD, "studio schedule"));
 		assertThat(outbound.forwards).containsExactly(
 				new RecordingOutbound.Forward(CHAT_ID, 777L, GENERAL_THREAD));
 		assertThat(outbound.threadTexts).containsExactly(
@@ -367,14 +407,28 @@ class GroupUpdateHandlerTest {
 	}
 
 	private static SavedItemEnricher passthroughEnricher() {
-		return (url, body) -> new EnrichmentResult.Ok(new SavedItemEnrichment(
-				Optional.empty(),
-				Optional.empty(),
-				Optional.empty(),
-				List.of(),
-				Optional.empty(),
-				body,
-				Optional.empty()));
+		return new SavedItemEnricher() {
+			@Override
+			public EnrichmentResult enrich(java.util.Optional<String> url, String bodyText) {
+				return enrich(url, bodyText, List.of());
+			}
+
+			@Override
+			public EnrichmentResult enrich(
+					java.util.Optional<String> url,
+					String bodyText,
+					List<com.fava.ingest.DownloadedImage> images) {
+				String body = bodyText == null || bodyText.isBlank() ? "from screenshot" : bodyText;
+				return new EnrichmentResult.Ok(new SavedItemEnrichment(
+						Optional.empty(),
+						Optional.empty(),
+						Optional.empty(),
+						List.of(),
+						Optional.empty(),
+						body,
+						Optional.empty()));
+			}
+		};
 	}
 
 	private void seedConfiguredCatalog() {
@@ -420,6 +474,26 @@ class GroupUpdateHandlerTest {
 						threadId));
 	}
 
+	private static TelegramUpdate groupPhoto(long fromId, String caption, Long threadId, String fileId) {
+		return new TelegramUpdate(
+				1L,
+				new TelegramMessage(
+						5L,
+						new TelegramChat(CHAT_ID, "supergroup"),
+						new TelegramUser(fromId, false, "u"),
+						null,
+						caption,
+						List.of(),
+						null,
+						threadId,
+						null,
+						null,
+						null,
+						List.of(new TelegramPhotoSize(fileId, "uid", 800, 600, 12_000)),
+						null,
+						null));
+	}
+
 	private static TelegramUpdate groupForward(long fromId, String text, long threadId) {
 		return new TelegramUpdate(
 				1L,
@@ -434,6 +508,9 @@ class GroupUpdateHandlerTest {
 						threadId,
 						1_700_000_000,
 						new TelegramUser(999L, false, "channel_author"),
+						null,
+						null,
+						null,
 						null));
 	}
 

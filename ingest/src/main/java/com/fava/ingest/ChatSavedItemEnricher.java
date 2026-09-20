@@ -2,6 +2,7 @@ package com.fava.ingest;
 
 import com.fava.catalog.SourceType;
 import com.fava.classify.ChatCompletionOptions;
+import com.fava.classify.ChatImage;
 import com.fava.classify.ChatModelPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +25,10 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 			You enrich a personal catalog save into an English Saved Item body and metadata. \
 			You may use web search when needed to identify books, movies, recipes, or other references \
 			and to fill gaps when the user named something specific but left details thin. \
-			Do not invent a specific item when the request is vague (e.g. "a good pasta recipe" with no title).
+			When images (screenshots) are attached, extract catalog-worthy information from them \
+			(text, titles, places, events, products) and treat any caption as optional context. \
+			Do not invent a specific item when the request is vague (e.g. "a good pasta recipe" with no title) \
+			or when a screenshot has nothing useful to save.
 
 			Reply with JSON only (no markdown), one of:
 			{"status":"rejected","message":"short Participant-facing explanation of what is missing"}
@@ -66,16 +70,33 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 
 	@Override
 	public EnrichmentResult enrich(Optional<String> url, String bodyText) {
-		String user = buildUserMessage(url, bodyText);
+		return enrich(url, bodyText, List.of());
+	}
+
+	@Override
+	public EnrichmentResult enrich(Optional<String> url, String bodyText, List<DownloadedImage> images) {
+		String user = buildUserMessage(url, bodyText, images != null && !images.isEmpty());
+		List<ChatImage> chatImages = toChatImages(images);
 		String raw;
 		try {
-			raw = chat.complete(SYSTEM, user, ChatCompletionOptions.withWebSearch());
+			raw = chat.complete(SYSTEM, user, chatImages, ChatCompletionOptions.withWebSearch());
 		}
 		catch (RuntimeException e) {
 			log.warn("Chat model failed during Saved Item enrichment: {}", e.toString());
 			throw new IllegalStateException("Saved Item enrichment failed", e);
 		}
 		return parseOrThrow(raw);
+	}
+
+	private static List<ChatImage> toChatImages(List<DownloadedImage> images) {
+		if (images == null || images.isEmpty()) {
+			return List.of();
+		}
+		List<ChatImage> out = new ArrayList<>();
+		for (DownloadedImage image : images) {
+			out.add(new ChatImage(image.bytes(), image.mimeType()));
+		}
+		return List.copyOf(out);
 	}
 
 	private EnrichmentResult parseOrThrow(String raw) {
@@ -108,12 +129,19 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 				sourceType, title, recommendedBy, tags, searchText, body.get(), Optional.empty()));
 	}
 
-	private static String buildUserMessage(Optional<String> url, String bodyText) {
+	private static String buildUserMessage(Optional<String> url, String bodyText, boolean hasImages) {
 		String body = bodyText == null ? "" : bodyText;
-		if (url != null && url.isPresent()) {
-			return body + "\nURL: " + url.get();
+		StringBuilder sb = new StringBuilder();
+		if (hasImages) {
+			sb.append(
+					"Extract catalog-worthy information from the attached screenshot(s). ");
+			sb.append("Caption/notes (optional context):\n");
 		}
-		return body;
+		sb.append(body);
+		if (url != null && url.isPresent()) {
+			sb.append("\nURL: ").append(url.get());
+		}
+		return sb.toString();
 	}
 
 	private Optional<JsonNode> extractJson(String raw) {

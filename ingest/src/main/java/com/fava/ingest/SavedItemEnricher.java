@@ -1,6 +1,7 @@
 package com.fava.ingest;
 
 import java.util.Optional;
+import java.util.List;
 
 /**
  * Enrichment seam for Saved Items at Filing time.
@@ -9,4 +10,15 @@ import java.util.Optional;
 public interface SavedItemEnricher {
 
 	EnrichmentResult enrich(Optional<String> url, String bodyText);
+
+	/**
+	 * Enrich with optional downloaded screenshot bytes for vision. Default rejects images loudly.
+	 */
+	default EnrichmentResult enrich(
+			Optional<String> url, String bodyText, List<DownloadedImage> images) {
+		if (images != null && !images.isEmpty()) {
+			throw new IllegalStateException("Saved Item enrichment unavailable for images");
+		}
+		return enrich(url, bodyText);
+	}
 }

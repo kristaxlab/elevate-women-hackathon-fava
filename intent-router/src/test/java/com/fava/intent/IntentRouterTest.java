@@ -13,6 +13,7 @@ import com.fava.ingest.ExtractedUrl;
 import com.fava.ingest.FilingCallbackButton;
 import com.fava.ingest.FilingPort;
 import com.fava.ingest.InboxFilingService;
+import com.fava.ingest.InboxImageRef;
 import com.fava.ingest.InboxMessageNormalizer;
 import com.fava.ingest.SavedItemEnricher;
 import com.fava.ingest.SavedItemEnrichment;
@@ -54,7 +55,10 @@ class IntentRouterTest {
 				filingPort,
 				(draftText, themes) -> new ClassifierDecision.Confident(themes.getFirst()),
 				item -> {},
-				passthroughEnricher());
+				passthroughEnricher(),
+				images -> images.stream()
+						.map(ref -> new com.fava.ingest.DownloadedImage(new byte[] {1, 2, 3}, ref.mimeType()))
+						.toList());
 		router = new IntentRouter(
 				classifier,
 				new InboxMessageNormalizer(),
@@ -151,6 +155,29 @@ class IntentRouterTest {
 	}
 
 	@Test
+	void photo_hardRoutesSaveWithoutClassifier() {
+		classifier.next = ActionIntent.SEARCH;
+		RoutedRequest request = new RoutedRequest(
+				CHAT_ID,
+				MESSAGE_ID,
+				GENERAL_THREAD,
+				MessageLocus.GENERAL,
+				Optional.empty(),
+				7L,
+				null,
+				List.of(),
+				false,
+				null,
+				List.of(new InboxImageRef("file_1", 1000, "image/jpeg")));
+
+		router.route(request, catalog);
+
+		assertThat(notify.replies.getFirst().text()).isEqualTo(IntentRouter.ACK_SAVE);
+		assertThat(filingPort.filed).isTrue();
+		assertThat(search.calls).isEmpty();
+	}
+
+	@Test
 	void classifierError_failClosed() {
 		classifier.fail = true;
 		RoutedRequest request = request(
@@ -188,14 +215,26 @@ class IntentRouterTest {
 	}
 
 	private static SavedItemEnricher passthroughEnricher() {
-		return (url, body) -> new EnrichmentResult.Ok(new SavedItemEnrichment(
-				Optional.empty(),
-				Optional.empty(),
-				Optional.empty(),
-				List.of(),
-				Optional.empty(),
-				body,
-				Optional.empty()));
+		return new SavedItemEnricher() {
+			@Override
+			public EnrichmentResult enrich(Optional<String> url, String bodyText) {
+				return enrich(url, bodyText, List.of());
+			}
+
+			@Override
+			public EnrichmentResult enrich(
+					Optional<String> url, String bodyText, List<com.fava.ingest.DownloadedImage> images) {
+				String body = bodyText == null || bodyText.isBlank() ? "from screenshot" : bodyText;
+				return new EnrichmentResult.Ok(new SavedItemEnrichment(
+						Optional.empty(),
+						Optional.empty(),
+						Optional.empty(),
+						List.of(),
+						Optional.empty(),
+						body,
+						Optional.empty()));
+			}
+		};
 	}
 
 	private static RoutedRequest request(

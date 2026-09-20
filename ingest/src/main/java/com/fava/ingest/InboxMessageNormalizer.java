@@ -8,12 +8,13 @@ import java.util.regex.Pattern;
 
 /**
  * Normalizes Inbox message facts into an Accepted draft or Rejected reason.
- * Accepts non-blank text (free-text save), http(s) URLs, and/or forwarded posts. No network calls.
+ * Accepts non-blank text (free-text save), http(s) URLs, image refs, and/or forwarded posts.
+ * No network calls.
  */
 public final class InboxMessageNormalizer {
 
 	static final String REJECT_EMPTY =
-			"Nothing to save — describe what to save, send a link, or forward a post.";
+			"Nothing to save — describe what to save, send a link, a screenshot, or forward a post.";
 
 	private static final Pattern HTTP_URL = Pattern.compile(
 			"https?://[^\\s<>\\[\\]()\"']+",
@@ -25,17 +26,21 @@ public final class InboxMessageNormalizer {
 		}
 		String body = bodyText(facts);
 		Optional<String> url = firstUrl(facts, body);
+		List<InboxImageRef> images = facts.images();
 
 		boolean hasText = body != null && !body.isBlank();
-		if (!hasText) {
+		boolean hasImages = images != null && !images.isEmpty();
+		if (!hasText && !hasImages) {
 			return new NormalizeResult.Rejected(REJECT_EMPTY);
 		}
+		String bodyText = hasText ? body.trim() : "";
 		return new NormalizeResult.Accepted(new AcceptedDraft(
 				facts.chatId(),
 				facts.messageId(),
 				facts.threadId(),
 				url,
-				body.trim()));
+				bodyText,
+				images == null ? List.of() : images));
 	}
 
 	private static String bodyText(InboxMessageFacts facts) {

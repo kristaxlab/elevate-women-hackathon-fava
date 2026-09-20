@@ -4,14 +4,18 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fava.catalog.CatalogForumPort;
+import com.fava.ingest.DownloadedImage;
 import com.fava.ingest.FilingCallbackButton;
 import com.fava.ingest.FilingPort;
+import com.fava.ingest.InboxImageRef;
+import com.fava.ingest.InboxMediaDownloader;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -21,10 +25,11 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Thin Bot API client using JDK HttpClient (long-poll getUpdates, webhook register, messaging, forum/admin helpers).
  */
-final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, ChatAdminPort, FilingPort {
+final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, ChatAdminPort, FilingPort, InboxMediaDownloader {
 
 	private static final Logger log = LoggerFactory.getLogger(TelegramBotClient.class);
 	private static final String API_BASE = "https://api.telegram.org/bot";
+	private static final String FILE_API_BASE = "https://api.telegram.org/file/bot";
 
 	private final String token;
 	private final ObjectMapper objectMapper;
@@ -383,6 +388,79 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 		sendMessage(chatId, text, null, replyMarkup, null);
 	}
 
+	@Override
+	public List<DownloadedImage> download(List<InboxImageRef> images) {
+		if (images == null || images.isEmpty()) {
+			return List.of();
+		}
+		List<DownloadedImage> downloaded = new ArrayList<>();
+		for (InboxImageRef ref : images) {
+			downloaded.add(downloadOne(ref));
+		}
+		return List.copyOf(downloaded);
+	}
+
+	private DownloadedImage downloadOne(InboxImageRef ref) {
+		if (ref.fileSizeBytes() != null && ref.fileSizeBytes() > InboxMediaDownloader.MAX_IMAGE_BYTES) {
+			throw new IllegalStateException(
+					"image too large: " + ref.fileSizeBytes() + " bytes (max "
+							+ InboxMediaDownloader.MAX_IMAGE_BYTES + ")");
+		}
+		try {
+			String getFileBody = objectMapper.writeValueAsString(new GetFileBody(ref.fileId()));
+			HttpResponse<String> getFileResponse = postJson("getFile", getFileBody);
+			if (getFileResponse.statusCode() != 200) {
+				throw new IllegalStateException(
+						"getFile HTTP " + getFileResponse.statusCode() + ": " + getFileResponse.body());
+			}
+			GetFileResponse parsed = objectMapper.readValue(getFileResponse.body(), GetFileResponse.class);
+			if (!parsed.ok() || parsed.result() == null || parsed.result().filePath() == null
+					|| parsed.result().filePath().isBlank()) {
+				throw new IllegalStateException("getFile not ok: " + getFileResponse.body());
+			}
+			Integer remoteSize = parsed.result().fileSize();
+			if (remoteSize != null && remoteSize > InboxMediaDownloader.MAX_IMAGE_BYTES) {
+				throw new IllegalStateException(
+						"image too large: " + remoteSize + " bytes (max "
+								+ InboxMediaDownloader.MAX_IMAGE_BYTES + ")");
+			}
+			String fileUrl = fileApiBase() + token + "/" + parsed.result().filePath();
+			HttpRequest fileRequest = HttpRequest.newBuilder(URI.create(fileUrl))
+					.timeout(Duration.ofSeconds(60))
+					.GET()
+					.build();
+			HttpResponse<byte[]> fileResponse =
+					httpClient.send(fileRequest, HttpResponse.BodyHandlers.ofByteArray());
+			if (fileResponse.statusCode() != 200) {
+				throw new IllegalStateException("download file HTTP " + fileResponse.statusCode());
+			}
+			byte[] bytes = fileResponse.body();
+			if (bytes == null || bytes.length == 0) {
+				throw new IllegalStateException("download file returned empty body");
+			}
+			if (bytes.length > InboxMediaDownloader.MAX_IMAGE_BYTES) {
+				throw new IllegalStateException(
+						"image too large: " + bytes.length + " bytes (max "
+								+ InboxMediaDownloader.MAX_IMAGE_BYTES + ")");
+			}
+			return new DownloadedImage(bytes, ref.mimeType());
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("download interrupted for file " + ref.fileId(), e);
+		}
+		catch (IOException e) {
+			throw new IllegalStateException("download failed for file " + ref.fileId() + ": " + e, e);
+		}
+	}
+
+	private String fileApiBase() {
+		if (apiBase.endsWith("/bot")) {
+			return apiBase.substring(0, apiBase.length() - "/bot".length()) + "/file/bot";
+		}
+		return FILE_API_BASE;
+	}
+
 	private HttpResponse<String> postJson(String method, String body) throws IOException, InterruptedException {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(apiBase + token + "/" + method))
 				.timeout(Duration.ofSeconds(30))
@@ -397,6 +475,21 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	private record OkResponse(boolean ok) {
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	private record GetFileResponse(boolean ok, TelegramFile result) {
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	private record TelegramFile(
+			@JsonProperty("file_id") String fileId,
+			@JsonProperty("file_unique_id") String fileUniqueId,
+			@JsonProperty("file_size") Integer fileSize,
+			@JsonProperty("file_path") String filePath) {
+	}
+
+	private record GetFileBody(@JsonProperty("file_id") String fileId) {
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
