@@ -17,6 +17,14 @@ class ThemeTopicMessageFormatterTest {
 	}
 
 	@Test
+	void format_preservesBoldTagsAndEscapesOtherMarkup() {
+		FormattedThemeTopicMessage formatted =
+				ThemeTopicMessageFormatter.format("<b>Title</b>\nAuthor: A & B <script>");
+
+		assertThat(formatted.text()).isEqualTo("<b>Title</b>\nAuthor: A &amp; B &lt;script&gt;");
+	}
+
+	@Test
 	void format_withThumbnail_prependsInvisibleHttpLink() {
 		FormattedThemeTopicMessage formatted = ThemeTopicMessageFormatter.format(
 				"Body text", Optional.of("https://cdn.example.com/cover.jpg"));

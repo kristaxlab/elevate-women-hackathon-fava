@@ -4,8 +4,9 @@ import com.fava.catalog.HttpUrls;
 import java.util.Optional;
 
 /**
- * Formats the Theme Topic Filing body for Telegram HTML: escapes visible text and optionally
- * prepends an invisible zero-width link so Telegram can show a link-preview thumbnail.
+ * Formats the Theme Topic Filing body for Telegram HTML: escapes visible text, restores allowed
+ * {@code <b>} tags from enrichment, and optionally prepends an invisible zero-width link so
+ * Telegram can show a link-preview thumbnail.
  */
 public final class ThemeTopicMessageFormatter {
 
@@ -20,12 +21,17 @@ public final class ThemeTopicMessageFormatter {
 		if (bodyText == null || bodyText.isBlank()) {
 			throw new IllegalArgumentException("bodyText must not be blank");
 		}
-		String escapedBody = escapeHtml(bodyText);
+		String escapedBody = allowBoldTags(escapeHtml(bodyText));
 		Optional<String> thumb = HttpUrls.normalizeOptional(thumbnailLink);
 		String text = thumb
 				.map(url -> "<a href=\"" + escapeHref(url) + "\">&#8203;</a>" + escapedBody)
 				.orElse(escapedBody);
 		return new FormattedThemeTopicMessage(text, FormattedThemeTopicMessage.PARSE_MODE_HTML);
+	}
+
+	/** After full escape, re-enable only exact {@code <b>}/{@code </b>} from enrichment. */
+	static String allowBoldTags(String escaped) {
+		return escaped.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>");
 	}
 
 	static String escapeHtml(String raw) {

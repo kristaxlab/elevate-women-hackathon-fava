@@ -36,13 +36,19 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 			body_text rules:
 			- Always English.
 			- Prefer the user's provided content; fill gaps via web search only when the referent is specific.
+			- Use Telegram HTML bold only with exact tags <b> and </b> (no other HTML/Markdown). \
+			  Bold the title line and important field labels/values so Theme Topic posts scan easily:
+			  book: <b>Title</b>, <b>Author:</b> name, short description;
+			  movie: <b>Title</b>, then bold labels for Year/Genre/Cast/Producer when present;
+			  recipe: <b>Title</b>, <b>Ingredients:</b>, <b>Steps:</b> (lists stay plain);
+			  article/note/other: <b>Title</b> (or heading) plus short description; bold key labels when used.
+			- If the user said who recommended this and why, append at the end exactly:
+			  <b>Note:</b> Recommended by {person}. {why}
+			  (omit person or why fragments that are missing). Also set recommended_by when a person is identifiable.
 			- recipe: include ingredients list and step-by-step cooking process.
 			- book: include author and short description.
 			- movie: include short description; add year, genre, main cast, and producer when known (omit unknown lines).
 			- other types: title-ish heading plus short description.
-			- If the user said who recommended this and why, append at the end exactly:
-			  Note: Recommended by {person}. {why}
-			  (omit person or why fragments that are missing). Also set recommended_by when a person is identifiable.
 			search_text must be English even if the intake is another language. Omit unknowns as null or [].
 			thumbnail_link rules:
 			- Always try hard to return a real https direct image URL (jpg/png/webp/gif) for the saved referent.
