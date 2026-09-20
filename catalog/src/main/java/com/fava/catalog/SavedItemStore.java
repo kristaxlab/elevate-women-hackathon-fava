@@ -32,4 +32,9 @@ public interface SavedItemStore {
 	 * When {@code filters} is empty, returns every Saved Item in the Catalog.
 	 */
 	List<SavedItem> findByCatalogFilters(long chatId, SavedItemFilters filters);
+
+	/**
+	 * Newest Saved Items in one Catalog by {@code created_at} descending, capped at {@code limit}.
+	 */
+	List<SavedItem> findNewestByCatalog(long chatId, int limit);
 }

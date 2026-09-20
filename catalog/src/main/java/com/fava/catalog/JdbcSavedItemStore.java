@@ -238,4 +238,22 @@ public final class JdbcSavedItemStore implements SavedItemStore {
 				},
 				ROW);
 	}
+
+	@Override
+	public List<SavedItem> findNewestByCatalog(long chatId, int limit) {
+		if (limit <= 0) {
+			return List.of();
+		}
+		return jdbc.query(
+				"""
+						SELECT %s
+						FROM saved_items
+						WHERE chat_id = ?
+						ORDER BY created_at DESC, id DESC
+						LIMIT ?
+						""".formatted(SELECT_COLUMNS),
+				ROW,
+				chatId,
+				limit);
+	}
 }

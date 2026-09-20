@@ -331,5 +331,10 @@ class IntentRouterTest {
 		public List<SavedItem> findByCatalogFilters(long chatId, SavedItemFilters filters) {
 			return List.of();
 		}
+
+		@Override
+		public List<SavedItem> findNewestByCatalog(long chatId, int limit) {
+			return List.of();
+		}
 	}
 }

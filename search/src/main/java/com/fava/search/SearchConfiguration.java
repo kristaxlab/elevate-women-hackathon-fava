@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
-@EnableConfigurationProperties(OpenRouterProperties.class)
+@EnableConfigurationProperties({OpenRouterProperties.class, SearchProperties.class})
 public class SearchConfiguration {
 
 	@Bean
@@ -57,6 +57,8 @@ public class SearchConfiguration {
 	@Bean
 	CatalogSearchPort catalogSearchPort(
 			OpenRouterProperties properties,
+			SearchProperties searchProperties,
+			SavedItemStore savedItemStore,
 			StructuredItemsSearcher structuredItemsSearcher,
 			ObjectMapper objectMapper) {
 		if (!properties.hasApiKey()) {
@@ -67,6 +69,14 @@ public class SearchConfiguration {
 				properties.baseUrl(),
 				properties.chatModel(),
 				objectMapper);
+		if (searchProperties.useLlmSelect()) {
+			return new LlmSelectCatalogSearchService(savedItemStore, chatModel, objectMapper);
+		}
+		if (!searchProperties.useRag()) {
+			throw new IllegalStateException(
+					"Unknown fava.search.strategy '" + searchProperties.strategy()
+							+ "' (expected llm-select or rag)");
+		}
 		StructuredQueryParser queryParser = new StructuredQueryParser(chatModel, objectMapper);
 		return new CatalogSearchService(
 				queryParser,

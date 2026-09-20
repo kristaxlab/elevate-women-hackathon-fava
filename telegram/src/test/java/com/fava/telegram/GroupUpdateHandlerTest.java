@@ -591,6 +591,15 @@ class GroupUpdateHandlerTest {
 		public List<SavedItem> findByCatalogFilters(long chatId, SavedItemFilters filters) {
 			return byId.values().stream().filter(i -> i.chatId() == chatId).toList();
 		}
+
+		@Override
+		public List<SavedItem> findNewestByCatalog(long chatId, int limit) {
+			return byId.values().stream()
+					.filter(i -> i.chatId() == chatId)
+					.sorted((a, b) -> Long.compare(b.id(), a.id()))
+					.limit(limit)
+					.toList();
+		}
 	}
 
 	private static final class ScriptedCatalogSearch implements CatalogSearchPort {

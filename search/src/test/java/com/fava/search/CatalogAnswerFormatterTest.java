@@ -26,6 +26,25 @@ class CatalogAnswerFormatterTest {
 	}
 
 	@Test
+	void formatsPerItemCommentOnNextLine() {
+		String text = CatalogAnswerFormatter.format(new CatalogSearchResult.Answer(
+				"Two saves that match.",
+				List.of(new CatalogSearchResult.Citation(
+						"Pilates reformer tip",
+						Optional.of("article"),
+						Optional.of("https://example.com/pilates"),
+						Optional.of("https://t.me/c/777/9001"),
+						Optional.of("Direct pilates tip")))));
+
+		assertThat(text).isEqualTo("""
+				Two saves that match.
+
+				1. Pilates reformer tip (article)
+				   https://t.me/c/777/9001
+				   Direct pilates tip""".stripIndent().trim());
+	}
+
+	@Test
 	void prefersThemeTopicLinkOverUrl() {
 		String text = CatalogAnswerFormatter.format(new CatalogSearchResult.Answer(
 				"Found it.",

@@ -184,6 +184,20 @@ class JdbcSavedItemStoreTest {
 		assertThat(none).isEmpty();
 	}
 
+	@Test
+	void findNewestByCatalog_ordersByCreatedAtDesc_andRespectsLimit() {
+		SavedItem older = savedItemStore.save(SavedItem.of(
+				null, -100123L, Optional.empty(), "older body", "AI", 1L));
+		SavedItem newer = savedItemStore.save(SavedItem.of(
+				null, -100123L, Optional.empty(), "newer body", "AI", 2L));
+		savedItemStore.updateCreatedAt(older.id(), java.time.Instant.parse("2024-01-01T00:00:00Z"));
+		savedItemStore.updateCreatedAt(newer.id(), java.time.Instant.parse("2025-06-01T00:00:00Z"));
+
+		List<SavedItem> newestOne = savedItemStore.findNewestByCatalog(-100123L, 1);
+
+		assertThat(newestOne).extracting(SavedItem::id).containsExactly(newer.id());
+	}
+
 	private static DataSource dataSource() {
 		DriverManagerDataSource ds = new DriverManagerDataSource();
 		ds.setUrl(POSTGRES.getJdbcUrl());

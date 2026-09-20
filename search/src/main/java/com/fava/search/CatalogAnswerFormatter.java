@@ -36,6 +36,7 @@ public final class CatalogAnswerFormatter {
 				item.themeTopicLink().ifPresentOrElse(
 						link -> sb.append('\n').append("   ").append(link),
 						() -> item.url().ifPresent(url -> sb.append('\n').append("   ").append(url)));
+				item.comment().ifPresent(comment -> sb.append('\n').append("   ").append(comment));
 				n++;
 			}
 		}
