@@ -20,11 +20,6 @@ public class EnrichConfiguration {
 		if (enrichProperties.useNoOp()) {
 			return new NoOpSavedItemEnricher();
 		}
-		if (!enrichProperties.useSingleLlmQuery()) {
-			throw new IllegalStateException(
-					"Unknown fava.enrich.strategy '" + enrichProperties.strategy()
-							+ "' (expected single-llm-query or no-op)");
-		}
 		if (!openRouterProperties.hasApiKey()) {
 			throw new IllegalStateException(
 					"fava.enrich.strategy=single-llm-query requires fava.openrouter.api-key "
