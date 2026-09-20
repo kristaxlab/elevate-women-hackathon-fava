@@ -1,0 +1,11 @@
+spring:
+  config:
+    activate:
+      on-profile: webhook
+
+# Activate with: --spring.profiles.active=webhook
+# Required env (fail-loud at startup if missing / not HTTPS):
+#   FAVA_TELEGRAM_BOT_TOKEN
+#   FAVA_TELEGRAM_WEBHOOK_URL=https://<public-host>/telegram/webhook
+# Optional (recommended): FAVA_TELEGRAM_WEBHOOK_SECRET_TOKEN (1-256 chars A-Z a-z 0-9 _ -)
+# Telegram POSTs updates to that URL; long polling is disabled on this profile.

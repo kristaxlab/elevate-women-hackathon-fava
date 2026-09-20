@@ -25,6 +25,8 @@ class FavaApplicationTest {
 		registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
 		registry.add("spring.datasource.username", POSTGRES::getUsername);
 		registry.add("spring.datasource.password", POSTGRES::getPassword);
+		// Context-load smoke: no live OpenRouter in CI
+		registry.add("fava.enrich.strategy", () -> "no-op");
 	}
 
 	@Test

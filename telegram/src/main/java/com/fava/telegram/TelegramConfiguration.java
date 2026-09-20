@@ -15,6 +15,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
@@ -23,7 +24,7 @@ public class TelegramConfiguration {
 
 	@Bean
 	TelegramBotClient telegramBotClient(TelegramProperties properties, ObjectMapper objectMapper) {
-		return new TelegramBotClient(properties.botToken() == null ? "" : properties.botToken(), objectMapper);
+		return new TelegramBotClient(properties.botToken(), objectMapper);
 	}
 
 	@Bean
@@ -115,19 +116,35 @@ public class TelegramConfiguration {
 	}
 
 	@Bean
+	TelegramUpdateDispatcher telegramUpdateDispatcher(
+			DmUpdateHandler dmUpdateHandler, GroupUpdateHandler groupUpdateHandler) {
+		return new TelegramUpdateDispatcher(dmUpdateHandler, groupUpdateHandler);
+	}
+
+	@Bean
+	@Profile("!webhook")
 	TelegramLongPollingLifecycle telegramLongPollingLifecycle(
 			TelegramProperties properties,
 			TelegramBotClient telegramBotClient,
-			DmUpdateHandler dmUpdateHandler,
-			GroupUpdateHandler groupUpdateHandler,
+			TelegramUpdateDispatcher updateDispatcher,
 			BotUsernameHolder botUsernameHolder,
 			BotUserIdHolder botUserIdHolder) {
 		return new TelegramLongPollingLifecycle(
 				properties,
 				telegramBotClient,
-				dmUpdateHandler,
-				groupUpdateHandler,
+				updateDispatcher,
 				botUsernameHolder,
 				botUserIdHolder);
+	}
+
+	@Bean
+	@Profile("webhook")
+	TelegramWebhookLifecycle telegramWebhookLifecycle(
+			TelegramProperties properties,
+			TelegramBotClient telegramBotClient,
+			BotUsernameHolder botUsernameHolder,
+			BotUserIdHolder botUserIdHolder) {
+		return new TelegramWebhookLifecycle(
+				properties, telegramBotClient, botUsernameHolder, botUserIdHolder);
 	}
 }

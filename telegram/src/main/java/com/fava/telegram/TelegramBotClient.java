@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Thin Bot API client using JDK HttpClient (long-poll getUpdates + messaging + forum/admin helpers).
+ * Thin Bot API client using JDK HttpClient (long-poll getUpdates, webhook register, messaging, forum/admin helpers).
  */
 final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, ChatAdminPort, FilingPort {
 
@@ -29,19 +29,25 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 	private final String token;
 	private final ObjectMapper objectMapper;
 	private final HttpClient httpClient;
+	private final String apiBase;
 
 	TelegramBotClient(String token, ObjectMapper objectMapper) {
 		this(token, objectMapper, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
 	}
 
 	TelegramBotClient(String token, ObjectMapper objectMapper, HttpClient httpClient) {
+		this(token, objectMapper, httpClient, API_BASE);
+	}
+
+	TelegramBotClient(String token, ObjectMapper objectMapper, HttpClient httpClient, String apiBase) {
 		this.token = token;
 		this.objectMapper = objectMapper;
 		this.httpClient = httpClient;
+		this.apiBase = apiBase;
 	}
 
 	List<TelegramUpdate> getUpdates(long offset, int timeoutSeconds) throws IOException, InterruptedException {
-		String url = API_BASE + token + "/getUpdates?offset=" + offset + "&timeout=" + timeoutSeconds;
+		String url = apiBase + token + "/getUpdates?offset=" + offset + "&timeout=" + timeoutSeconds;
 		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 				.timeout(Duration.ofSeconds(timeoutSeconds + 10L))
 				.GET()
@@ -61,7 +67,7 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 	 * Resolves this bot's identity via {@code getMe}.
 	 */
 	BotIdentity getMe() throws IOException, InterruptedException {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(API_BASE + token + "/getMe"))
+		HttpRequest request = HttpRequest.newBuilder(URI.create(apiBase + token + "/getMe"))
 				.timeout(Duration.ofSeconds(30))
 				.GET()
 				.build();
@@ -80,6 +86,41 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 
 	String getMeUsername() throws IOException, InterruptedException {
 		return getMe().username();
+	}
+
+	/**
+	 * Registers an HTTPS webhook URL with Telegram. Optional {@code secretToken} is sent back
+	 * on each update as {@code X-Telegram-Bot-Api-Secret-Token}.
+	 */
+	void setWebhook(String url, String secretToken) throws IOException, InterruptedException {
+		String body = objectMapper.writeValueAsString(new SetWebhookBody(
+				url, blankToNull(secretToken)));
+		HttpResponse<String> response = postJson("setWebhook", body);
+		if (response.statusCode() != 200) {
+			throw new IOException("setWebhook HTTP " + response.statusCode() + ": " + response.body());
+		}
+		OkResponse parsed = objectMapper.readValue(response.body(), OkResponse.class);
+		if (!parsed.ok()) {
+			throw new IOException("setWebhook not ok: " + response.body());
+		}
+	}
+
+	/**
+	 * Removes webhook integration so {@code getUpdates} long polling can be used again.
+	 */
+	void deleteWebhook() throws IOException, InterruptedException {
+		HttpResponse<String> response = postJson("deleteWebhook", "{}");
+		if (response.statusCode() != 200) {
+			throw new IOException("deleteWebhook HTTP " + response.statusCode() + ": " + response.body());
+		}
+		OkResponse parsed = objectMapper.readValue(response.body(), OkResponse.class);
+		if (!parsed.ok()) {
+			throw new IOException("deleteWebhook not ok: " + response.body());
+		}
+	}
+
+	private static String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value;
 	}
 
 	@Override
@@ -343,7 +384,7 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 	}
 
 	private HttpResponse<String> postJson(String method, String body) throws IOException, InterruptedException {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(API_BASE + token + "/" + method))
+		HttpRequest request = HttpRequest.newBuilder(URI.create(apiBase + token + "/" + method))
 				.timeout(Duration.ofSeconds(30))
 				.header("Content-Type", "application/json")
 				.POST(HttpRequest.BodyPublishers.ofString(body))
@@ -352,6 +393,15 @@ final class TelegramBotClient implements TelegramOutbound, CatalogForumPort, Cha
 	}
 
 	record BotIdentity(long id, String username) {
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	private record OkResponse(boolean ok) {
+	}
+
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private record SetWebhookBody(String url, @JsonProperty("secret_token") String secretToken) {
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)

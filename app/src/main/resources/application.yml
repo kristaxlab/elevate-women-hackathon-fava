@@ -14,6 +14,9 @@ fava:
   telegram:
     bot-token: ${FAVA_TELEGRAM_BOT_TOKEN:}
     bot-username: ${FAVA_TELEGRAM_BOT_USERNAME:}
+    # webhook profile only — full HTTPS URL Telegram POSTs to (must end with /telegram/webhook)
+    webhook-url: ${FAVA_TELEGRAM_WEBHOOK_URL:}
+    webhook-secret-token: ${FAVA_TELEGRAM_WEBHOOK_SECRET_TOKEN:}
   openrouter:
     api-key: ${FAVA_OPENROUTER_API_KEY:}
     base-url: ${FAVA_OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}

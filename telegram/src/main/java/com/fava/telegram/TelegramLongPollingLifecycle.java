@@ -18,8 +18,7 @@ final class TelegramLongPollingLifecycle implements SmartLifecycle {
 
 	private final TelegramProperties properties;
 	private final TelegramBotClient client;
-	private final DmUpdateHandler dmUpdateHandler;
-	private final GroupUpdateHandler groupUpdateHandler;
+	private final TelegramUpdateDispatcher updateDispatcher;
 	private final BotUsernameHolder botUsernameHolder;
 	private final BotUserIdHolder botUserIdHolder;
 
@@ -30,14 +29,12 @@ final class TelegramLongPollingLifecycle implements SmartLifecycle {
 	TelegramLongPollingLifecycle(
 			TelegramProperties properties,
 			TelegramBotClient client,
-			DmUpdateHandler dmUpdateHandler,
-			GroupUpdateHandler groupUpdateHandler,
+			TelegramUpdateDispatcher updateDispatcher,
 			BotUsernameHolder botUsernameHolder,
 			BotUserIdHolder botUserIdHolder) {
 		this.properties = properties;
 		this.client = client;
-		this.dmUpdateHandler = dmUpdateHandler;
-		this.groupUpdateHandler = groupUpdateHandler;
+		this.updateDispatcher = updateDispatcher;
 		this.botUsernameHolder = botUsernameHolder;
 		this.botUserIdHolder = botUserIdHolder;
 	}
@@ -52,7 +49,8 @@ final class TelegramLongPollingLifecycle implements SmartLifecycle {
 				log.warn("fava.telegram.bot-token is empty; skipping Telegram long polling");
 				return;
 			}
-			resolveBotIdentity();
+			clearWebhookBeforePolling();
+			TelegramBotIdentityResolver.resolve(properties, client, botUsernameHolder, botUserIdHolder);
 			running = true;
 			pollThread = Thread.ofVirtual().name("telegram-long-poll").start(this::pollLoop);
 			log.info("Telegram long polling started");
@@ -75,31 +73,23 @@ final class TelegramLongPollingLifecycle implements SmartLifecycle {
 		return running;
 	}
 
-	private void resolveBotIdentity() {
-		if (properties.hasConfiguredUsername()) {
-			botUsernameHolder.set(properties.botUsername());
-			log.info("Using configured Telegram bot username @{}", botUsernameHolder.get());
-		}
+	/**
+	 * Telegram rejects {@code getUpdates} while a webhook is set; fail loud so a leftover
+	 * webhook from a prior deploy cannot silently break DM /start.
+	 */
+	private void clearWebhookBeforePolling() {
 		try {
-			TelegramBotClient.BotIdentity me = client.getMe();
-			botUserIdHolder.set(me.id());
-			if (!properties.hasConfiguredUsername()) {
-				botUsernameHolder.set(me.username());
-				if (me.username() != null) {
-					log.info("Resolved Telegram bot username via getMe: @{}", me.username());
-				}
-				else {
-					log.warn("getMe returned no username; DM Catalog deep links will be omitted");
-				}
-			}
-			log.info("Resolved Telegram bot user id via getMe: {}", me.id());
+			client.deleteWebhook();
 		}
 		catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			log.warn("getMe interrupted; bot identity incomplete");
+			throw new IllegalStateException("deleteWebhook interrupted before long polling", e);
 		}
 		catch (IOException e) {
-			log.warn("getMe failed; bot identity incomplete: {}", e.toString());
+			throw new IllegalStateException(
+					"deleteWebhook failed before long polling; cannot use getUpdates while a webhook may remain: "
+							+ e,
+					e);
 		}
 	}
 
@@ -112,14 +102,7 @@ final class TelegramLongPollingLifecycle implements SmartLifecycle {
 					// Always advance offset past this update_id, even if handlers throw —
 					// otherwise Telegram redelivers forever and pollLoop spins on one poison update.
 					try {
-						dmUpdateHandler.handle(update);
-						groupUpdateHandler.handle(update);
-					}
-					catch (RuntimeException e) {
-						log.warn(
-								"Failed handling Telegram update_id={}: {}",
-								update.updateId(),
-								e.toString());
+						updateDispatcher.dispatch(update);
 					}
 					finally {
 						Long updateId = update.updateId();
