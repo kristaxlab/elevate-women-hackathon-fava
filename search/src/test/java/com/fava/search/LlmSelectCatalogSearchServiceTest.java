@@ -161,7 +161,8 @@ class LlmSelectCatalogSearchServiceTest {
 				title,
 				Optional.empty(),
 				tags,
-				searchText);
+				searchText,
+				Optional.empty());
 	}
 
 	private static final class ScriptedChatModel implements ChatModelPort {
@@ -203,7 +204,8 @@ class LlmSelectCatalogSearchServiceTest {
 					item.title(),
 					item.recommendedBy(),
 					item.tags(),
-					item.searchText());
+					item.searchText(),
+					item.thumbnailLink());
 			byId.put(id, saved);
 			createdAt.put(id, Instant.ofEpochMilli(id));
 			return saved;

@@ -99,7 +99,8 @@ class EmbeddingSavedItemIndexerTest {
 				Optional.of("Title"),
 				Optional.empty(),
 				List.of(),
-				Optional.of("English search text about the save")));
+				Optional.of("English search text about the save"),
+				Optional.empty()));
 
 		indexer.index(saved);
 

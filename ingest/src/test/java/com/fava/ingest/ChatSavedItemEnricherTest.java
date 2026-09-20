@@ -13,21 +13,75 @@ import org.junit.jupiter.api.Test;
 class ChatSavedItemEnricherTest {
 
 	@Test
-	void llmSuccess_returnsParsedEnrichment() {
+	void llmOk_returnsParsedEnrichmentWithBodyText() {
 		FakeChat chat = new FakeChat("""
-				{"source_type":"recipe","title":"Pasta night","recommended_by":"Anna",\
-				"tags":["italian","dinner"],"search_text":"A pasta recipe recommended by Anna"}
+				{"status":"ok","source_type":"recipe","title":"Pasta night","recommended_by":"Anna",\
+				"tags":["italian","dinner"],"search_text":"A pasta recipe recommended by Anna",\
+				"body_text":"Pasta night\\n\\nIngredients:\\n- pasta\\n\\nSteps:\\n1. Boil\\n\\n\
+				Note: Recommended by Anna. Shared a weeknight favorite."}
 				""");
 		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
 
-		SavedItemEnrichment enrichment = enricher.enrich(Optional.empty(), "pasta tip");
+		EnrichmentResult result = enricher.enrich(Optional.empty(), "pasta tip from Anna");
 
+		assertThat(result).isInstanceOf(EnrichmentResult.Ok.class);
+		SavedItemEnrichment enrichment = ((EnrichmentResult.Ok) result).enrichment();
 		assertThat(enrichment.sourceType()).contains(SourceType.RECIPE);
 		assertThat(enrichment.title()).contains("Pasta night");
 		assertThat(enrichment.recommendedBy()).contains("Anna");
 		assertThat(enrichment.tags()).containsExactly("italian", "dinner");
 		assertThat(enrichment.searchText()).contains("A pasta recipe recommended by Anna");
+		assertThat(enrichment.bodyText()).contains("Ingredients:");
+		assertThat(enrichment.bodyText()).contains("Note: Recommended by Anna");
+		assertThat(enrichment.thumbnailLink()).isEmpty();
 		assertThat(chat.lastOptions.get()).isEqualTo(ChatCompletionOptions.withWebSearch());
+		assertThat(chat.lastSystem.get()).contains("recipe");
+		assertThat(chat.lastSystem.get()).contains("body_text");
+		assertThat(chat.lastSystem.get()).contains("thumbnail_link");
+	}
+
+	@Test
+	void llmOk_withThumbnailLink_keepsHttpImageUrl() {
+		FakeChat chat = new FakeChat("""
+				{"status":"ok","source_type":"article","title":"Post","recommended_by":null,"tags":[],\
+				"search_text":"An article","body_text":"Post\\n\\nAn article.",\
+				"thumbnail_link":"https://cdn.example.com/og.jpg"}
+				""");
+		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
+
+		EnrichmentResult result = enricher.enrich(Optional.of("https://example.com/a"), "save this");
+
+		assertThat(result).isInstanceOf(EnrichmentResult.Ok.class);
+		assertThat(((EnrichmentResult.Ok) result).enrichment().thumbnailLink())
+				.contains("https://cdn.example.com/og.jpg");
+	}
+
+	@Test
+	void llmOk_withInvalidThumbnailLink_treatsAsAbsent() {
+		FakeChat chat = new FakeChat("""
+				{"status":"ok","source_type":"note","title":"Post","recommended_by":null,"tags":[],\
+				"search_text":"A note","body_text":"Post\\n\\nA note.","thumbnail_link":"ftp://bad"}
+				""");
+		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
+
+		EnrichmentResult result = enricher.enrich(Optional.empty(), "hi");
+
+		assertThat(result).isInstanceOf(EnrichmentResult.Ok.class);
+		assertThat(((EnrichmentResult.Ok) result).enrichment().thumbnailLink()).isEmpty();
+	}
+
+	@Test
+	void llmRejected_returnsParticipantMessage() {
+		FakeChat chat = new FakeChat("""
+				{"status":"rejected","message":"Tell me which recipe to save — a title or more detail."}
+				""");
+		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
+
+		EnrichmentResult result = enricher.enrich(Optional.empty(), "save a good pasta recipe");
+
+		assertThat(result).isInstanceOf(EnrichmentResult.Rejected.class);
+		assertThat(((EnrichmentResult.Rejected) result).message())
+				.isEqualTo("Tell me which recipe to save — a title or more detail.");
 	}
 
 	@Test
@@ -52,25 +106,42 @@ class ChatSavedItemEnricherTest {
 	}
 
 	@Test
-	void unknownSourceTypeFromLlm_keptWithoutUrlHeuristic() {
+	void okWithoutBodyText_throws() {
 		FakeChat chat = new FakeChat("""
-				{"source_type":"unknown","title":"Post","recommended_by":null,"tags":[],\
-				"search_text":"An Instagram post"}
+				{"status":"ok","source_type":"note","title":"Post","recommended_by":null,"tags":[],\
+				"search_text":"A note"}
 				""");
 		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
 
-		SavedItemEnrichment enrichment = enricher.enrich(
+		assertThatThrownBy(() -> enricher.enrich(Optional.empty(), "hi"))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("body");
+	}
+
+	@Test
+	void unknownSourceTypeFromLlm_keptWithoutUrlHeuristic() {
+		FakeChat chat = new FakeChat("""
+				{"status":"ok","source_type":"unknown","title":"Post","recommended_by":null,"tags":[],\
+				"search_text":"An Instagram post","body_text":"Post\\n\\nAn Instagram post."}
+				""");
+		SavedItemEnricher enricher = new ChatSavedItemEnricher(chat);
+
+		EnrichmentResult result = enricher.enrich(
 				Optional.of("https://instagram.com/p/1"), "hi");
 
+		assertThat(result).isInstanceOf(EnrichmentResult.Ok.class);
+		SavedItemEnrichment enrichment = ((EnrichmentResult.Ok) result).enrichment();
 		assertThat(enrichment.sourceType()).contains(SourceType.UNKNOWN);
 		assertThat(enrichment.title()).contains("Post");
 		assertThat(enrichment.searchText()).contains("An Instagram post");
+		assertThat(enrichment.bodyText()).contains("Post");
 	}
 
 	private static final class FakeChat implements ChatModelPort {
 		private final String response;
 		private final RuntimeException error;
 		final AtomicReference<String> lastUser = new AtomicReference<>();
+		final AtomicReference<String> lastSystem = new AtomicReference<>();
 		final AtomicReference<ChatCompletionOptions> lastOptions = new AtomicReference<>();
 
 		FakeChat(String response) {
@@ -90,6 +161,7 @@ class ChatSavedItemEnricherTest {
 
 		@Override
 		public String complete(String systemPrompt, String userMessage, ChatCompletionOptions options) {
+			lastSystem.set(systemPrompt);
 			lastUser.set(userMessage);
 			lastOptions.set(options);
 			if (error != null) {

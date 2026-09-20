@@ -108,7 +108,8 @@ class CatalogItemCreatorTest {
 				request.title(),
 				request.recommendedBy(),
 				request.tags(),
-				request.searchText());
+				request.searchText(),
+				Optional.empty());
 
 		assertThatThrownBy(() -> creator.create(otherChat)).isInstanceOf(CatalogNotFoundException.class);
 	}
@@ -189,7 +190,8 @@ class CatalogItemCreatorTest {
 				Optional.of("Title"),
 				Optional.of("Anna"),
 				List.of("tag"),
-				Optional.of("english search text"));
+				Optional.of("english search text"),
+				Optional.empty());
 	}
 
 	private static float[] pad(float[] head) {

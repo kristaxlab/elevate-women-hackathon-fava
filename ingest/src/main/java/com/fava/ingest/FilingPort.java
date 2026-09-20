@@ -4,18 +4,19 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Outbound seam for Filing: copy Source Message into a Theme Topic thread, reply on Inbox,
+ * Outbound seam for Filing: post enriched text into a Theme Topic thread, reply on Inbox,
  * ask for a Theme Topic pick via callback buttons, and answer callback queries.
  * Fake this in tests; no live Telegram HTTP.
  */
 public interface FilingPort {
 
 	/**
-	 * Copies the Source Message into a Theme Topic thread.
+	 * Posts text into a Theme Topic thread (enriched Saved Item body).
 	 *
-	 * @return the Theme Topic copy's message id when known; empty if copy failed or id could not be read
+	 * @param parseMode Telegram {@code parse_mode} (e.g. {@code HTML}), or {@code null} for plain text
+	 * @return the Theme Topic message id when known; empty if send failed or id could not be read
 	 */
-	Optional<Long> copyMessageToThread(long chatId, long fromMessageId, long messageThreadId);
+	Optional<Long> sendTextToThread(long chatId, long messageThreadId, String text, String parseMode);
 
 	void replyToMessage(long chatId, long replyToMessageId, String text);
 

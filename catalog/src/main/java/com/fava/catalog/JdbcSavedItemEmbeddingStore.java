@@ -134,7 +134,7 @@ public final class JdbcSavedItemEmbeddingStore implements SavedItemEmbeddingStor
 				"""
 						SELECT si.id, si.chat_id, si.url, si.body_text, si.theme_name, si.source_message_id,
 							si.user_lib_type, si.user_lib_item_id, si.source_type, si.title,
-							si.recommended_by, si.tags, si.search_text
+							si.recommended_by, si.tags, si.search_text, si.thumbnail_link
 						FROM saved_items si
 						LEFT JOIN saved_item_embeddings e ON e.saved_item_id = si.id
 						WHERE e.saved_item_id IS NULL

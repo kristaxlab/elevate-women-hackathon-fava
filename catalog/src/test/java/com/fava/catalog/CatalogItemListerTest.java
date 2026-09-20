@@ -98,7 +98,8 @@ class CatalogItemListerTest {
 				Optional.of("Title"),
 				Optional.empty(),
 				List.of(),
-				Optional.of(body));
+				Optional.of(body),
+				Optional.empty());
 	}
 
 	private static float[] pad(float[] head) {

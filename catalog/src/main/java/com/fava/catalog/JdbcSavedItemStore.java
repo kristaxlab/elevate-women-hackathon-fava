@@ -47,7 +47,8 @@ public final class JdbcSavedItemStore implements SavedItemStore {
 				Optional.ofNullable(rs.getString("title")),
 				Optional.ofNullable(rs.getString("recommended_by")),
 				readTags(rs.getArray("tags")),
-				Optional.ofNullable(rs.getString("search_text")));
+				Optional.ofNullable(rs.getString("search_text")),
+				Optional.ofNullable(rs.getString("thumbnail_link")));
 	}
 
 	private static List<String> readTags(Array array) throws SQLException {
@@ -66,7 +67,8 @@ public final class JdbcSavedItemStore implements SavedItemStore {
 
 	private static final String SELECT_COLUMNS = """
 			id, chat_id, url, body_text, theme_name, source_message_id,
-			user_lib_type, user_lib_item_id, source_type, title, recommended_by, tags, search_text
+			user_lib_type, user_lib_item_id, source_type, title, recommended_by, tags, search_text,
+			thumbnail_link
 			""";
 
 	@Override
@@ -77,9 +79,10 @@ public final class JdbcSavedItemStore implements SavedItemStore {
 					"""
 							INSERT INTO saved_items (
 								chat_id, url, body_text, theme_name, source_message_id,
-								user_lib_type, user_lib_item_id, source_type, title, recommended_by, tags, search_text
+								user_lib_type, user_lib_item_id, source_type, title, recommended_by, tags,
+								search_text, thumbnail_link
 							)
-							VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+							VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 							""",
 					new String[] {"id"});
 			ps.setLong(1, item.chatId());
@@ -95,6 +98,7 @@ public final class JdbcSavedItemStore implements SavedItemStore {
 			Array tags = connection.createArrayOf("text", item.tags().toArray());
 			ps.setArray(11, tags);
 			ps.setString(12, item.searchText().orElse(null));
+			ps.setString(13, item.thumbnailLink().orElse(null));
 			return ps;
 		}, keys);
 		Number key = keys.getKey();
@@ -114,7 +118,8 @@ public final class JdbcSavedItemStore implements SavedItemStore {
 				item.title(),
 				item.recommendedBy(),
 				item.tags(),
-				item.searchText());
+				item.searchText(),
+				item.thumbnailLink());
 	}
 
 	@Override

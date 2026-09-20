@@ -104,9 +104,11 @@ class JdbcSavedItemStoreTest {
 				Optional.of("Great talk on embeddings"),
 				Optional.of("Anna"),
 				List.of("ml", "talk"),
-				Optional.of("A YouTube talk about embeddings recommended by Anna")));
+				Optional.of("A YouTube talk about embeddings recommended by Anna"),
+				Optional.of("https://i.ytimg.com/vi/abc/hqdefault.jpg")));
 
 		assertThat(saved.id()).isNotNull();
+		assertThat(saved.thumbnailLink()).contains("https://i.ytimg.com/vi/abc/hqdefault.jpg");
 		assertThat(savedItemStore.findById(saved.id())).contains(saved);
 		assertThat(savedItemStore.findByCatalogAndUrl(-100123L, "https://www.youtube.com/watch?v=abc"))
 				.contains(saved);
@@ -147,6 +149,7 @@ class JdbcSavedItemStoreTest {
 				Optional.of("Pasta"),
 				Optional.of("Anna"),
 				List.of("italian", "dinner"),
+				Optional.empty(),
 				Optional.empty()));
 		savedItemStore.save(new SavedItem(
 				null,
@@ -161,6 +164,7 @@ class JdbcSavedItemStoreTest {
 				Optional.of("Taco"),
 				Optional.of("Bob"),
 				List.of("mexican"),
+				Optional.empty(),
 				Optional.empty()));
 
 		List<SavedItem> andHits = savedItemStore.findByCatalogFilters(

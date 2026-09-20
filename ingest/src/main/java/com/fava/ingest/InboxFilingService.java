@@ -16,8 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Files an Accepted Inbox draft: URL dedupe, Classifier Decision, persist, copy, confirm;
- * or ask for a Theme Topic pick when confidence is low, then complete Filing on callback.
+ * Files an Accepted Inbox draft: URL dedupe, Classifier Decision, enrich, persist, post to theme,
+ * confirm; or ask for a Theme Topic pick when confidence is low, then complete Filing on callback.
  * Newly filed Saved Items are indexed for Smart Search (index-on-save; no backfill of older rows).
  */
 public final class InboxFilingService {
@@ -129,20 +129,31 @@ public final class InboxFilingService {
 	private FilingResult fileToTheme(AcceptedDraft draft, Catalog catalog, String themeName) {
 		ThemeTopic theme = findTheme(catalog, themeName)
 				.orElseThrow(() -> new IllegalStateException("Unknown Theme Topic: " + themeName));
-		SavedItemEnrichment enrichment;
+		EnrichmentResult enrichmentResult;
 		try {
-			enrichment = savedItemEnricher.enrich(draft.url(), draft.bodyText());
+			enrichmentResult = savedItemEnricher.enrich(draft.url(), draft.bodyText());
 		}
 		catch (RuntimeException e) {
 			log.warn("Saved Item enrichment failed for chat {}: {}", draft.chatId(), e.toString());
 			filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), ENRICH_FAILED);
 			return new FilingResult.Failed(ENRICH_FAILED);
 		}
+		return switch (enrichmentResult) {
+			case EnrichmentResult.Rejected rejected -> {
+				filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), rejected.message());
+				yield new FilingResult.Failed(rejected.message());
+			}
+			case EnrichmentResult.Ok ok -> persistAndPost(draft, catalog, theme, ok.enrichment());
+		};
+	}
+
+	private FilingResult persistAndPost(
+			AcceptedDraft draft, Catalog catalog, ThemeTopic theme, SavedItemEnrichment enrichment) {
 		SavedItem saved = savedItems.save(new SavedItem(
 				null,
 				catalog.chatId(),
 				draft.url(),
-				draft.bodyText(),
+				enrichment.bodyText(),
 				theme.name(),
 				draft.sourceMessageId(),
 				Optional.empty(),
@@ -151,12 +162,15 @@ public final class InboxFilingService {
 				enrichment.title(),
 				enrichment.recommendedBy(),
 				enrichment.tags(),
-				enrichment.searchText()));
-		Optional<Long> copyMessageId =
-				filingPort.copyMessageToThread(catalog.chatId(), draft.sourceMessageId(), theme.threadId());
-		if (copyMessageId.isPresent()) {
+				enrichment.searchText(),
+				enrichment.thumbnailLink()));
+		FormattedThemeTopicMessage themeMessage =
+				ThemeTopicMessageFormatter.format(enrichment.bodyText(), enrichment.thumbnailLink());
+		Optional<Long> themeMessageId = filingPort.sendTextToThread(
+				catalog.chatId(), theme.threadId(), themeMessage.text(), themeMessage.parseMode());
+		if (themeMessageId.isPresent()) {
 			saved = savedItems.updateUserLib(
-					saved.id(), SavedItem.USER_LIB_TYPE_TELEGRAM, Long.toString(copyMessageId.get()));
+					saved.id(), SavedItem.USER_LIB_TYPE_TELEGRAM, Long.toString(themeMessageId.get()));
 		}
 		savedItemIndexer.index(saved);
 		filingPort.replyToMessage(draft.chatId(), draft.sourceMessageId(), FILED_PREFIX + theme.name());

@@ -55,7 +55,8 @@ class SearchItemsControllerTest {
 				Optional.of("Title"),
 				Optional.empty(),
 				List.of(),
-				Optional.of("search"));
+				Optional.of("search"),
+				Optional.empty());
 		when(searcher.search(eq(-100L), any(StructuredQuery.class), eq(0.45)))
 				.thenReturn(List.of(new RankedSavedItem(saved, 0.12)));
 

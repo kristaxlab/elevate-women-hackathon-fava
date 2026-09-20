@@ -13,21 +13,42 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * LLM Enrichment Strategy ({@code single-llm-query}): metadata via chat completion with OpenRouter
- * web search. Does not apply URL heuristics; failures propagate to the caller.
+ * LLM Enrichment Strategy ({@code single-llm-query}): English body plus metadata via chat completion
+ * with OpenRouter web search. Failures propagate; invalid saves return {@link EnrichmentResult.Rejected}.
  */
 public final class ChatSavedItemEnricher implements SavedItemEnricher {
 
 	private static final Logger log = LoggerFactory.getLogger(ChatSavedItemEnricher.class);
 
 	private static final String SYSTEM = """
-			You enrich a personal catalog save. You may use web search when needed to identify \
-			books, movies, or other references. Reply with JSON only (no markdown):
-			{"source_type":"instagram|youtube|linkedin|book|movie|game|recipe|article|note|other|unknown",\
-			"title":"short English title","recommended_by":"person or null",\
-			"tags":["lowercase","tags"],"search_text":"English paragraph for semantic search"}
-			search_text must be English even if the body is another language. Omit unknowns as null or [].
-			""";
+			You enrich a personal catalog save into an English Saved Item body and metadata. \
+			You may use web search when needed to identify books, movies, recipes, or other references \
+			and to fill gaps when the user named something specific but left details thin. \
+			Do not invent a specific item when the request is vague (e.g. "a good pasta recipe" with no title).
+
+			Reply with JSON only (no markdown), one of:
+			{"status":"rejected","message":"short Participant-facing explanation of what is missing"}
+			{"status":"ok","source_type":"instagram|youtube|linkedin|book|movie|game|recipe|article|note|other|unknown",\
+			"title":"short English title","recommended_by":"person or null","tags":["lowercase","tags"],\
+			"search_text":"English paragraph for semantic search","body_text":"English Participant-facing body",\
+			"thumbnail_link":"https direct image URL or omit"}
+
+			body_text rules:
+			- Always English.
+			- Prefer the user's provided content; fill gaps via web search only when the referent is specific.
+			- recipe: include ingredients list and step-by-step cooking process.
+			- book: include author and short description.
+			- movie: include short description; add year, genre, main cast, and producer when known (omit unknown lines).
+			- other types: title-ish heading plus short description.
+			- If the user said who recommended this and why, append at the end exactly:
+			  Note: Recommended by {person}. {why}
+			  (omit person or why fragments that are missing). Also set recommended_by when a person is identifiable.
+			search_text must be English even if the intake is another language. Omit unknowns as null or [].
+			thumbnail_link rules:
+			- Optional. Prefer a direct image URL clearly associated with the intake \
+			  (e.g. Open Graph / hero image of the page URL). Do not invent images.
+			- Omit when there is no page URL or no clearly associated image.
+			""".trim();
 
 	private final ChatModelPort chat;
 	private final ObjectMapper objectMapper;
@@ -42,7 +63,7 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 	}
 
 	@Override
-	public SavedItemEnrichment enrich(Optional<String> url, String bodyText) {
+	public EnrichmentResult enrich(Optional<String> url, String bodyText) {
 		String user = buildUserMessage(url, bodyText);
 		String raw;
 		try {
@@ -55,18 +76,35 @@ public final class ChatSavedItemEnricher implements SavedItemEnricher {
 		return parseOrThrow(raw);
 	}
 
-	private SavedItemEnrichment parseOrThrow(String raw) {
+	private EnrichmentResult parseOrThrow(String raw) {
 		Optional<JsonNode> json = extractJson(raw);
 		if (json.isEmpty()) {
 			throw new IllegalStateException("Saved Item enrichment returned invalid JSON");
 		}
 		JsonNode node = json.get();
+		String status = textOrNull(node, "status");
+		if (status != null && "rejected".equalsIgnoreCase(status.trim())) {
+			String message = textOrNull(node, "message");
+			if (message == null || message.isBlank()) {
+				message = "Tell me what to save — a title, link, or forward with enough detail.";
+			}
+			return new EnrichmentResult.Rejected(message);
+		}
+		if (status != null && !"ok".equalsIgnoreCase(status.trim())) {
+			throw new IllegalStateException("Saved Item enrichment returned unknown status");
+		}
+		Optional<String> body = optionalNonBlank(textOrNull(node, "body_text"));
+		if (body.isEmpty()) {
+			throw new IllegalStateException("Saved Item enrichment ok response missing body_text");
+		}
 		Optional<SourceType> sourceType = parseSourceType(textOrNull(node, "source_type"));
 		Optional<String> title = optionalNonBlank(textOrNull(node, "title"));
 		Optional<String> recommendedBy = optionalNonBlank(textOrNull(node, "recommended_by"));
 		List<String> tags = parseTags(node.get("tags"));
 		Optional<String> searchText = optionalNonBlank(textOrNull(node, "search_text"));
-		return new SavedItemEnrichment(sourceType, title, recommendedBy, tags, searchText);
+		Optional<String> thumbnailLink = optionalNonBlank(textOrNull(node, "thumbnail_link"));
+		return new EnrichmentResult.Ok(new SavedItemEnrichment(
+				sourceType, title, recommendedBy, tags, searchText, body.get(), thumbnailLink));
 	}
 
 	private static String buildUserMessage(Optional<String> url, String bodyText) {

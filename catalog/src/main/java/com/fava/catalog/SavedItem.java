@@ -20,7 +20,8 @@ public record SavedItem(
 		Optional<String> title,
 		Optional<String> recommendedBy,
 		List<String> tags,
-		Optional<String> searchText) {
+		Optional<String> searchText,
+		Optional<String> thumbnailLink) {
 
 	public static final String USER_LIB_TYPE_TELEGRAM = "telegram";
 
@@ -47,6 +48,7 @@ public record SavedItem(
 				Optional.empty(),
 				Optional.empty(),
 				List.of(),
+				Optional.empty(),
 				Optional.empty());
 	}
 
@@ -58,6 +60,7 @@ public record SavedItem(
 		title = title == null ? Optional.empty() : title;
 		recommendedBy = recommendedBy == null ? Optional.empty() : recommendedBy;
 		searchText = searchText == null ? Optional.empty() : searchText;
+		thumbnailLink = thumbnailLink == null ? Optional.empty() : thumbnailLink;
 		tags = tags == null ? List.of() : List.copyOf(tags);
 		if (bodyText == null || bodyText.isBlank()) {
 			throw new IllegalArgumentException("bodyText must not be blank");

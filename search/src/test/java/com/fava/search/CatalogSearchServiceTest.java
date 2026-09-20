@@ -99,7 +99,8 @@ class CatalogSearchServiceTest {
 				Optional.of("Pilates reformer tip"),
 				Optional.empty(),
 				List.of("fitness"),
-				Optional.of("Pilates reformer tip for beginners")));
+				Optional.of("Pilates reformer tip for beginners"),
+				Optional.empty()));
 		SavedItem other = savedItems.save(SavedItem.of(
 				null,
 				OTHER_CHAT,
@@ -154,7 +155,8 @@ class CatalogSearchServiceTest {
 				Optional.of("Pasta"),
 				Optional.of("Anna"),
 				List.of("italian"),
-				Optional.of("Pasta")));
+				Optional.of("Pasta"),
+				Optional.empty()));
 		embeddings.upsert(item.id(), CHAT_ID, ones(), modelId);
 		RecordingEmbeddingPort embedding = new RecordingEmbeddingPort(ones());
 		search = new CatalogSearchService(
@@ -187,7 +189,8 @@ class CatalogSearchServiceTest {
 				Optional.of("Pasta dinner"),
 				Optional.of("Anna"),
 				List.of("italian", "dinner"),
-				Optional.of("Pasta dinner")));
+				Optional.of("Pasta dinner"),
+				Optional.empty()));
 		SavedItem salad = savedItems.save(new SavedItem(
 				null,
 				CHAT_ID,
@@ -201,7 +204,8 @@ class CatalogSearchServiceTest {
 				Optional.of("Green salad"),
 				Optional.of("Bob"),
 				List.of("salad"),
-				Optional.of("Green salad")));
+				Optional.of("Green salad"),
+				Optional.empty()));
 		embeddings.upsert(pasta.id(), CHAT_ID, ones(), modelId);
 		embeddings.upsert(salad.id(), CHAT_ID, ones(), modelId);
 		search = newSearch("""

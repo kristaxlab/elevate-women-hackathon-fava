@@ -91,7 +91,8 @@ public final class CatalogSeeder {
 				Optional.of(draft.title()),
 				draft.recommendedBy(),
 				draft.tags(),
-				Optional.of(draft.searchText()));
+				Optional.of(draft.searchText()),
+				Optional.empty());
 	}
 
 	public sealed interface Result {

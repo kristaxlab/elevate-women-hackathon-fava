@@ -19,7 +19,8 @@ public record CreateSavedItemRequest(
 		Optional<String> title,
 		Optional<String> recommendedBy,
 		List<String> tags,
-		Optional<String> searchText) {
+		Optional<String> searchText,
+		Optional<String> thumbnailLink) {
 
 	public CreateSavedItemRequest {
 		url = url == null ? Optional.empty() : url;
@@ -29,6 +30,7 @@ public record CreateSavedItemRequest(
 		title = title == null ? Optional.empty() : title;
 		recommendedBy = recommendedBy == null ? Optional.empty() : recommendedBy;
 		searchText = searchText == null ? Optional.empty() : searchText;
+		thumbnailLink = thumbnailLink == null ? Optional.empty() : thumbnailLink;
 		tags = tags == null ? List.of() : List.copyOf(tags);
 	}
 
@@ -46,6 +48,7 @@ public record CreateSavedItemRequest(
 				title,
 				recommendedBy,
 				tags,
-				searchText);
+				searchText,
+				thumbnailLink);
 	}
 }

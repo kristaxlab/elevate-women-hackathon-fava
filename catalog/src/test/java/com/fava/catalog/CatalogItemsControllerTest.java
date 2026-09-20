@@ -51,7 +51,8 @@ class CatalogItemsControllerTest {
 				Optional.of("Title"),
 				Optional.empty(),
 				List.of(),
-				Optional.of("search"));
+				Optional.of("search"),
+				Optional.empty());
 		StoredEmbedding embedding = new StoredEmbedding("test-model", 3, new float[] {0.1f, 0.2f, 0.3f});
 		when(lister.list(eq(-100L)))
 				.thenReturn(List.of(new ListedSavedItem(saved, Optional.of(embedding))));
@@ -110,7 +111,8 @@ class CatalogItemsControllerTest {
 				Optional.of("Title"),
 				Optional.empty(),
 				List.of(),
-				Optional.of("search"));
+				Optional.of("search"),
+				Optional.empty());
 		StoredEmbedding embedding = new StoredEmbedding("test-model", 3, new float[] {0.1f, 0.2f, 0.3f});
 		when(creator.create(any())).thenReturn(new SavedItemCreateResult.Created(saved, embedding));
 

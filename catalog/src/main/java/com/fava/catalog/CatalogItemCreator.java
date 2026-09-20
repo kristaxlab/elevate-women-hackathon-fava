@@ -93,7 +93,8 @@ public final class CatalogItemCreator {
 				request.title(),
 				request.recommendedBy(),
 				request.tags(),
-				request.searchText());
+				request.searchText(),
+				request.thumbnailLink());
 		SavedItem saved = transactions.execute(status -> {
 			SavedItem persisted = savedItems.save(toSave);
 			embeddings.upsert(persisted.id(), persisted.chatId(), vectorToStore, active.id());

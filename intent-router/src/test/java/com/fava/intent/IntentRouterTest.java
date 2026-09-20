@@ -8,11 +8,14 @@ import com.fava.catalog.SavedItemFilters;
 import com.fava.catalog.SavedItemStore;
 import com.fava.catalog.ThemeTopic;
 import com.fava.classify.ClassifierDecision;
+import com.fava.ingest.EnrichmentResult;
 import com.fava.ingest.ExtractedUrl;
 import com.fava.ingest.FilingCallbackButton;
 import com.fava.ingest.FilingPort;
 import com.fava.ingest.InboxFilingService;
 import com.fava.ingest.InboxMessageNormalizer;
+import com.fava.ingest.SavedItemEnricher;
+import com.fava.ingest.SavedItemEnrichment;
 import com.fava.search.CatalogSearchPort;
 import com.fava.search.CatalogSearchResult;
 import com.fava.search.CatalogSearchService;
@@ -49,7 +52,9 @@ class IntentRouterTest {
 		InboxFilingService filing = new InboxFilingService(
 				new FakeSavedItemStore(),
 				filingPort,
-				(draftText, themes) -> new ClassifierDecision.Confident(themes.getFirst()));
+				(draftText, themes) -> new ClassifierDecision.Confident(themes.getFirst()),
+				item -> {},
+				passthroughEnricher());
 		router = new IntentRouter(
 				classifier,
 				new InboxMessageNormalizer(),
@@ -90,6 +95,7 @@ class IntentRouterTest {
 		assertThat(filingPort.filed).isFalse();
 		assertThat(notify.replies).hasSize(1);
 		assertThat(notify.replies.getFirst().text()).isEqualTo(CatalogSearchService.NOTHING_FOUND_MESSAGE);
+		assertThat(notify.replies.getFirst().parseMode()).isEqualTo("HTML");
 	}
 
 	@Test
@@ -195,6 +201,17 @@ class IntentRouterTest {
 		assertThat(filingPort.filed).isFalse();
 	}
 
+	private static SavedItemEnricher passthroughEnricher() {
+		return (url, body) -> new EnrichmentResult.Ok(new SavedItemEnrichment(
+				Optional.empty(),
+				Optional.empty(),
+				Optional.empty(),
+				List.of(),
+				Optional.empty(),
+				body,
+				Optional.empty()));
+	}
+
 	private static RoutedRequest request(
 			MessageLocus locus, String text, List<ExtractedUrl> urls, boolean forwarded) {
 		return new RoutedRequest(
@@ -218,11 +235,11 @@ class IntentRouterTest {
 		final List<Reply> replies = new ArrayList<>();
 
 		@Override
-		public void replyToMessage(long chatId, long messageId, String text) {
-			replies.add(new Reply(chatId, messageId, text));
+		public void replyToMessage(long chatId, long messageId, String text, String parseMode) {
+			replies.add(new Reply(chatId, messageId, text, parseMode));
 		}
 
-		record Reply(long chatId, long messageId, String text) {
+		record Reply(long chatId, long messageId, String text, String parseMode) {
 		}
 	}
 
@@ -230,7 +247,7 @@ class IntentRouterTest {
 		boolean filed;
 
 		@Override
-		public Optional<Long> copyMessageToThread(long chatId, long fromMessageId, long toThreadId) {
+		public Optional<Long> sendTextToThread(long chatId, long messageThreadId, String text, String parseMode) {
 			filed = true;
 			return Optional.of(1L);
 		}
@@ -283,7 +300,8 @@ class IntentRouterTest {
 					item.title(),
 					item.recommendedBy(),
 					item.tags(),
-					item.searchText());
+					item.searchText(),
+					item.thumbnailLink());
 			byId.put(stored.id(), stored);
 			return stored;
 		}
@@ -307,7 +325,8 @@ class IntentRouterTest {
 					existing.title(),
 					existing.recommendedBy(),
 					existing.tags(),
-					existing.searchText());
+					existing.searchText(),
+					existing.thumbnailLink());
 			byId.put(id, updated);
 			return updated;
 		}

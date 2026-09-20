@@ -115,7 +115,8 @@ class StructuredItemsSearcherTest {
 				Optional.of("Pasta"),
 				Optional.of("Anna"),
 				List.of("italian"),
-				Optional.of("Pasta")));
+				Optional.of("Pasta"),
+				Optional.empty()));
 		embeddings.upsert(item.id(), CHAT_ID, ones(), modelId);
 		RecordingEmbeddingPort embedding = new RecordingEmbeddingPort(ones());
 		searcher = newSearcher(embedding);
@@ -149,7 +150,8 @@ class StructuredItemsSearcherTest {
 				Optional.of("Pilates reformer tip"),
 				Optional.empty(),
 				List.of("fitness"),
-				Optional.of("Pilates reformer tip for beginners")));
+				Optional.of("Pilates reformer tip for beginners"),
+				Optional.empty()));
 		SavedItem other = savedItems.save(SavedItem.of(
 				null,
 				OTHER_CHAT,

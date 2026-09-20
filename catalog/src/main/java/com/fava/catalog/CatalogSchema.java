@@ -69,6 +69,7 @@ public final class CatalogSchema {
 					recommended_by TEXT,
 					tags TEXT[] NOT NULL DEFAULT '{}',
 					search_text TEXT,
+					thumbnail_link TEXT,
 					created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 				)
 				""");
@@ -105,6 +106,7 @@ public final class CatalogSchema {
 		jdbc.execute("ALTER TABLE saved_items ADD COLUMN IF NOT EXISTS recommended_by TEXT");
 		jdbc.execute("ALTER TABLE saved_items ADD COLUMN IF NOT EXISTS tags TEXT[] NOT NULL DEFAULT '{}'");
 		jdbc.execute("ALTER TABLE saved_items ADD COLUMN IF NOT EXISTS search_text TEXT");
+		jdbc.execute("ALTER TABLE saved_items ADD COLUMN IF NOT EXISTS thumbnail_link TEXT");
 	}
 
 	/**
